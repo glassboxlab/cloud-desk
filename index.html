@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Desk</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 24h15a6 6 0 0 0 .8-11.95A8 8 0 0 0 9.4 13.2 5.5 5.5 0 0 0 9 24z' fill='%235b7bd5'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f6f6f3; --panel: #ffffff; --panel2: #fafaf8; --ink: #1d2126; --muted: #6a7079; --faint: #9aa0a8;
+  --line: #e6e6e1; --accent: #4867c4; --accent-soft: #e9eefb; --ok: #2c8f62; --ok-soft: #e4f4ec;
+  --warn: #b97a12; --warn-soft: #fbf1dc; --bad: #c8414f; --bad-soft: #fbe7e9;
+  --claude: #c96f4a; --codex: #2f8f83; --agy: #7461c9; --you: #6a7079;
+  --shadow: 0 1px 2px rgba(20, 24, 30, .04), 0 2px 8px rgba(20, 24, 30, .04);
+  --r: 12px; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #121416; --panel: #1a1d20; --panel2: #16191b; --ink: #e4e5e2; --muted: #9aa0a6; --faint: #6d737a;
+  --line: #2a2e33; --accent: #8aa4f0; --accent-soft: #23293a; --ok: #5cc596; --ok-soft: #1c2e26;
+  --warn: #e0ab4a; --warn-soft: #33291a; --bad: #ef7b86; --bad-soft: #3a2226;
+  --claude: #e0916f; --codex: #5cbfb1; --agy: #a596ec; --you: #9aa0a6;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+a { color: var(--accent); text-decoration: none; }
+.muted { color: var(--muted); } .faint { color: var(--faint); } .mono { font-family: var(--mono); font-size: 12px; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* header */
+header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.bar { max-width: 1320px; margin: 0 auto; display: flex; align-items: center; gap: 18px; padding: 10px 24px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 15px; white-space: nowrap; }
+.brand svg { width: 22px; height: 22px; }
+nav { display: flex; gap: 2px; }
+nav a { color: var(--muted); padding: 6px 11px; border-radius: 8px; font-weight: 500; white-space: nowrap; }
+nav a:hover { color: var(--ink); background: var(--panel); }
+nav a.on { color: var(--ink); background: var(--panel); box-shadow: var(--shadow); }
+nav .count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; font-size: 11px;
+  line-height: 17px; text-align: center; background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+.spacer { flex: 1; }
+.search { position: relative; }
+.search input { width: 260px; padding: 7px 12px 7px 30px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); outline: none; }
+.search input:focus { border-color: var(--accent); }
+.search svg { position: absolute; left: 9px; top: 9px; width: 14px; height: 14px; color: var(--faint); }
+.iconbtn { border: 1px solid var(--line); background: var(--panel); border-radius: 9px; width: 34px; height: 34px; cursor: pointer; display: grid; place-items: center; }
+.iconbtn:hover { border-color: var(--faint); }
+.badge-demo { font-size: 11px; font-weight: 600; letter-spacing: .02em; padding: 2px 8px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); }
+
+main { max-width: 1320px; margin: 0 auto; padding: 22px 24px 60px; }
+h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 26px 0 10px; }
+h2:first-child { margin-top: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+.pad { padding: 16px 18px; }
+.row { display: flex; align-items: center; gap: 8px; }
+.wrap { flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--panel); padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+.btn:hover { border-color: var(--faint); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 550; }
+:root[data-theme="dark"] .btn.primary { color: #111; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--panel); }
+.seg button { border: 0; background: none; padding: 5px 12px; cursor: pointer; color: var(--muted); }
+.seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.empty { padding: 40px; text-align: center; color: var(--muted); }
+
+/* chips */
+.chip { text-transform: none; letter-spacing: 0; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 1px 8px; border-radius: 999px;
+  background: var(--panel2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.t-claude { --tc: var(--claude); } .t-codex { --tc: var(--codex); } .t-agy { --tc: var(--agy); } .t-you { --tc: var(--you); }
+.tool { color: var(--tc); font-weight: 550; font-size: 12px; } .tool .dot { background: var(--tc); }
+.proj { font-size: 12px; font-weight: 550; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
+  background: color-mix(in srgb, var(--pc) 14%, transparent); color: color-mix(in srgb, var(--pc) 75%, var(--ink)); }
+.status { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.s-working { background: var(--ok-soft); color: var(--ok); }
+.s-your-turn { background: var(--accent-soft); color: var(--accent); }
+.s-needs-you { background: var(--warn-soft); color: var(--warn); }
+.pulse { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; margin-right: 5px; vertical-align: 1px; }
+.s-working .pulse { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+
+/* stats */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.stat { padding: 12px 14px; }
+.stat b { display: block; font-size: 22px; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 12px; color: var(--muted); }
+
+/* project cards */
+.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.card { padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; }
+.card .head { display: flex; align-items: baseline; gap: 8px; }
+.card .name { font-size: 16px; font-weight: 650; cursor: pointer; }
+.card .name:hover { color: var(--accent); }
+.card .path { font-family: var(--mono); font-size: 11px; color: var(--faint); margin-top: -8px; }
+.kv { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.kv b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.section { border-top: 1px solid var(--line); padding-top: 9px; font-size: 13px; }
+.section .label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); font-weight: 600; margin-bottom: 4px; display: flex; gap: 6px; align-items: center; }
+.commit { display: flex; gap: 8px; align-items: baseline; }
+.commit .s { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next { margin: 4px 0 0; padding-left: 18px; color: var(--ink); }
+.next li { margin: 2px 0; }
+.next li::marker { color: var(--faint); }
+.linkish { cursor: pointer; } .linkish:hover { color: var(--accent); }
+.spark { display: block; }
+.foot { display: flex; gap: 10px; align-items: center; font-size: 12.5px; }
+
+/* lists */
+.list { display: flex; flex-direction: column; }
+.item { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-top: 1px solid var(--line); }
+.item:first-child { border-top: 0; }
+.item.click { cursor: pointer; } .item.click:hover { background: var(--panel2); }
+.item .grow { flex: 1; min-width: 0; }
+.item .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.time { font-size: 12px; color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* live */
+.live-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+.live-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 9px; cursor: pointer; }
+.live-card:hover { border-color: var(--faint); }
+.live-card .title { font-weight: 600; font-size: 15px; }
+.quote { font-size: 13px; padding: 7px 10px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); }
+.quote .k { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); font-weight: 600; margin-right: 6px; }
+.question { background: var(--accent-soft); border-color: transparent; }
+.progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; flex: 1; }
+.progress i { display: block; height: 100%; background: var(--ok); border-radius: 3px; }
+
+/* todos */
+.addform { display: grid; grid-template-columns: 1fr 170px 130px 150px auto; gap: 8px; padding: 12px; }
+.addform input, .addform select, .todo input.edit { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); outline: none; }
+.addform input:focus, .todo input.edit:focus { border-color: var(--accent); }
+.cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
+.col h3 { margin: 0; padding: 12px 14px 8px; font-size: 13px; font-weight: 650; display: flex; justify-content: space-between; }
+.todo { display: flex; gap: 10px; align-items: flex-start; padding: 8px 14px; border-top: 1px solid var(--line); }
+.todo:hover .acts { display: flex; }
+.todo .txt { flex: 1; min-width: 0; cursor: text; }
+.todo .meta { display: flex; gap: 6px; margin-top: 3px; flex-wrap: wrap; align-items: center; }
+.todo.done .txt > span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
+.check { width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid var(--faint); background: none; cursor: pointer; flex: none; margin-top: 2px; display: grid; place-items: center; padding: 0; }
+.check.on { background: var(--ok); border-color: var(--ok); }
+.check.on::after { content: ""; width: 8px; height: 4px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+.acts { display: none; gap: 2px; }
+.acts button { border: 0; background: none; cursor: pointer; color: var(--faint); padding: 2px 5px; border-radius: 5px; font-size: 12px; }
+.acts button:hover { color: var(--ink); background: var(--panel2); }
+.due { font-size: 11.5px; color: var(--muted); } .due.late { color: var(--bad); font-weight: 600; } .due.soon { color: var(--warn); font-weight: 600; }
+
+/* timeline */
+.weekbars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; align-items: end; height: 230px; padding: 6px 4px 0; }
+.wb { display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; height: 100%; justify-content: flex-end; }
+.wb .b { width: 100%; max-width: 56px; border-radius: 6px 6px 3px 3px; background: var(--accent); opacity: .75; min-height: 3px; transition: opacity .15s; }
+.wb:hover .b, .wb.sel .b { opacity: 1; }
+.wb.sel .lbl { color: var(--ink); font-weight: 650; }
+.wb .lbl { font-size: 12px; color: var(--muted); }
+.wb .v { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; }
+.hbar { display: grid; grid-template-columns: 140px 1fr 70px; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; }
+.hbar .track { height: 8px; border-radius: 4px; background: var(--panel2); overflow: hidden; }
+.hbar .track i { display: block; height: 100%; border-radius: 4px; }
+.hbar .n { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.hbar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daynav { display: flex; align-items: center; gap: 10px; }
+.daynav b { font-size: 17px; font-weight: 650; min-width: 210px; text-align: center; }
+.hours { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; height: 46px; align-items: end; }
+.hours div { display: flex; flex-direction: column-reverse; border-radius: 3px; overflow: hidden; background: var(--panel2); height: 100%; }
+.hours span { display: block; }
+.hourlbl { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; font-size: 10px; color: var(--faint); margin-top: 3px; }
+.feed .item { align-items: flex-start; }
+.kind { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; width: 64px; flex: none; color: var(--faint); padding-top: 2px; }
+.add { color: var(--ok); } .del { color: var(--bad); }
+
+/* usage */
+.chart { width: 100%; height: 190px; display: block; }
+.chart rect.bar { fill: var(--accent); opacity: .8; } .chart rect.bar:hover { opacity: 1; }
+.chart text { fill: var(--faint); font-size: 10px; }
+.chart line { stroke: var(--line); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 600; color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding: 10px 14px 6px; }
+td { padding: 7px 14px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+td.r, th.r { text-align: right; }
+
+/* modal + search */
+.veil { position: fixed; inset: 0; background: rgba(10, 12, 15, .35); z-index: 40; display: none; }
+.veil.on { display: block; }
+.modal { position: fixed; top: 6vh; left: 50%; transform: translateX(-50%); width: min(820px, 94vw); max-height: 88vh; overflow: auto; z-index: 50; display: none; }
+.modal.on { display: block; }
+.modal .mhead { position: sticky; top: 0; background: var(--panel); padding: 16px 20px 12px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: flex-start; }
+.modal .mhead h3 { margin: 0; font-size: 17px; flex: 1; }
+.modal .mbody { padding: 14px 20px 20px; }
+.x { border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--faint); }
+.step { display: flex; gap: 10px; padding: 5px 0; font-size: 13px; align-items: baseline; }
+.step .tm { width: 44px; flex: none; font-family: inherit; font-weight: 400; }
+.step.ask .body { background: var(--accent-soft); padding: 7px 10px; border-radius: 8px; flex: 1; }
+.step.say .body { flex: 1; }
+.step.tool .body { color: var(--muted); font-family: var(--mono); font-size: 12px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step .err { color: var(--bad); font-size: 12px; display: block; white-space: normal; }
+.md h1 { font-size: 19px; margin: 0 0 10px; } .md h2 { text-transform: none; letter-spacing: 0; font-size: 15px; color: var(--ink); margin: 16px 0 6px; }
+.md h3 { font-size: 14px; margin: 12px 0 4px; } .md p { margin: 6px 0; } .md ul { margin: 4px 0; padding-left: 20px; }
+.md code { font-family: var(--mono); font-size: 12px; background: var(--panel2); padding: 1px 4px; border-radius: 4px; }
+.md pre { background: var(--panel2); padding: 10px; border-radius: 8px; overflow: auto; font-size: 12px; }
+.results { position: absolute; right: 0; top: 42px; width: 520px; max-height: 70vh; overflow: auto; display: none; z-index: 30; }
+.results.on { display: block; }
+.results h4 { margin: 0; padding: 10px 14px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
+.snip { font-size: 12px; color: var(--muted); }
+mark { background: var(--warn-soft); color: inherit; border-radius: 3px; }
+
+@media (max-width: 1000px) {
+  .cols, .two { grid-template-columns: 1fr; }
+  .addform { grid-template-columns: 1fr 1fr; }
+  .search input { width: 160px; }
+  .bar { flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand"><svg viewBox="0 0 32 32"><path d="M9 25h15a6 6 0 0 0 .8-11.95A8 8 0 0 0 9.4 14.2 5.5 5.5 0 0 0 9 25z" fill="var(--accent)" opacity=".9"/></svg>Cloud Desk</div>
+    <nav id="nav">
+      <a href="#projects" data-v="projects">Projects</a>
+      <a href="#live" data-v="live">Live<span class="count" id="livecount" hidden></span></a>
+      <a href="#todos" data-v="todos">To-dos</a>
+      <a href="#timeline" data-v="timeline">Timeline</a>
+      <a href="#usage" data-v="usage">Usage</a>
+    </nav>
+    <div class="spacer"></div>
+    <span class="badge-demo" id="demobadge" hidden>demo data</span>
+    <div class="search">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="7" cy="7" r="5"/><path d="m11 11 3.5 3.5"/></svg>
+      <input id="q" type="search" placeholder="Search sessions, notes, to-dos" autocomplete="off">
+      <div class="results panel" id="results"></div>
+    </div>
+    <button class="iconbtn" id="theme" title="Light / dark"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 1.5a6.5 6.5 0 1 0 0 13z" fill="currentColor"/><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+  </div>
+</header>
+<main id="view"><div class="empty">Loading your sessions&hellip;</div></main>
+<div class="veil" id="veil"></div>
+<div class="modal panel" id="modal"></div>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const TOOLS = {claude: "Claude Code", codex: "Codex", agy: "Antigravity", you: "You"};
+const STATUS = {"working": "Working", "your-turn": "Your turn", "needs-you": "Needs you"};
+const S = {ov: null, todos: [], view: "projects", day: null, weekEnd: null, usageDays: 30, showQuiet: false, liveTimer: null};
+
+// ---------------------------------------------------------------- formatting
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const parseDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d, 12); };
+const addDays = (s, n) => { const d = parseDay(s); d.setDate(d.getDate() + n); return ymd(d); };
+const today = () => ymd(new Date());
+const hm = ms => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+const dayLabel = (s, opts = {weekday: "short", month: "short", day: "numeric"}) => parseDay(s).toLocaleDateString(undefined, opts);
+function rel(ms) {
+  if (!ms) return "";
+  const s = (Date.now() - ms) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + "m ago";
+  if (s < 86400) return Math.floor(s / 3600) + "h ago";
+  if (s < 86400 * 8) return Math.floor(s / 86400) + "d ago";
+  return new Date(ms).toLocaleDateString(undefined, {month: "short", day: "numeric"});
+}
+const money = v => v == null ? "" : v === 0 ? "$0" : v < 0.01 ? "<$0.01" : "$" + (v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(2));
+function tok(n) { n = n || 0; return n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n); }
+const mins = m => !m ? "0m" : m < 60 ? m + "m" : Math.floor(m / 60) + "h" + (m % 60 ? " " + pad(m % 60) + "m" : "");
+const PALETTE = ["#4867c4", "#2f8f83", "#c96f4a", "#7461c9", "#b5862a", "#3f8fbf", "#b8527a", "#5b8f3a", "#8a6d55", "#5a6fa8"];
+function pcolor(name) { let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+const projChip = p => p ? `<span class="proj" style="--pc:${pcolor(p)}">${esc(p)}</span>` : "";
+const toolChip = t => `<span class="tool t-${esc(t)}"><span class="dot"></span> ${esc(TOOLS[t] || t)}</span>`;
+const statusChip = st => `<span class="status s-${esc(st)}"><span class="pulse"></span>${esc(STATUS[st] || st)}</span>`;
+
+// ---------------------------------------------------------------- api
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+const send = (method, path, body) => api(path, {method, headers: {"Content-Type": "application/json"}, body: body ? JSON.stringify(body) : undefined});
+
+// ---------------------------------------------------------------- theme
+function setTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem("cd-theme", t); }
+setTheme(localStorage.getItem("cd-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+$("#theme").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+
+// ---------------------------------------------------------------- router
+const VIEWS = {projects: viewProjects, live: viewLive, todos: viewTodos, timeline: viewTimeline, usage: viewUsage};
+async function route() {
+  const v = (location.hash.slice(1) || "projects").split("/")[0];
+  S.view = VIEWS[v] ? v : "projects";
+  $$("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === S.view));
+  clearInterval(S.liveTimer);
+  if (!S.ov && S.view !== "projects") loadOverview().catch(() => {});   // header badges on any first page
+  try { await VIEWS[S.view](); } catch (e) { $("#view").innerHTML = `<div class="empty">Could not load: ${esc(e.message)}</div>`; }
+}
+window.addEventListener("hashchange", route);
+
+async function loadOverview(force) {
+  if (!S.ov || force) {
+    S.ov = await api("/api/overview");
+    $("#demobadge").hidden = !S.ov.demo;
+    const lc = $("#livecount"); lc.hidden = !S.ov.live; lc.textContent = S.ov.live;
+  }
+  return S.ov;
+}
+const projectNames = () => (S.ov ? S.ov.projects.map(p => p.name) : []).filter(n => !["home", "scratch", "unknown"].includes(n)).sort();
+
+// ---------------------------------------------------------------- Projects
+function spark(activity, days = 14) {
+  const vals = [];
+  for (let i = days - 1; i >= 0; i--) vals.push(activity[addDays(today(), -i)] || 0);
+  const max = Math.max(1, ...vals), w = 7, gap = 3, h = 26;
+  return `<svg class="spark" width="${days * (w + gap)}" height="${h}" aria-label="prompts per day, last ${days} days">` + vals.map((v, i) => {
+    const bh = v ? Math.max(3, v / max * h) : 2;
+    return `<rect x="${i * (w + gap)}" y="${h - bh}" width="${w}" height="${bh}" rx="2" fill="${v ? "var(--accent)" : "var(--line)"}" opacity="${v ? .8 : 1}"><title>${addDays(today(), -(days - 1 - i))}: ${v} prompts</title></rect>`;
+  }).join("") + "</svg>";
+}
+
+function projectCard(p) {
+  const tools = Object.entries(p.tools).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<span class="tool t-${t}"><span class="dot"></span> ${TOOLS[t] || t} ${n}</span>`).join(" ");
+  const repo = p.repo;
+  let git = "";
+  if (repo) {
+    git = `<div class="section"><div class="label">Git <span class="chip mono">${esc(repo.branch || "?")}</span>${repo.dirty ? `<span class="faint" style="text-transform:none;letter-spacing:0;font-weight:500">${repo.dirty} uncommitted</span>` : ""}</div>` +
+      (repo.commits.slice(0, 2).map(c => `<div class="commit"><span class="mono faint">${esc(c.hash)}</span><span class="s">${esc(c.subject)}</span><span class="time">${rel(c.t)}</span></div>`).join("") || `<span class="faint">No commits yet</span>`) + "</div>";
+  }
+  let note = "";
+  if (p.note) {
+    note = `<div class="section"><div class="label">Latest note</div><div class="linkish" data-note="${esc(p.note.path)}"><b style="font-weight:600">${esc(p.note.title)}</b> <span class="time">${rel(p.note.t)}</span></div>` +
+      (p.note.next.length ? `<ul class="next">${p.note.next.slice(0, 3).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "") + "</div>";
+  }
+  return `<div class="card panel">
+    <div class="head"><span class="name" data-project="${esc(p.name)}">${esc(p.name)}</span>
+      ${p.live ? statusChip(p.working ? "working" : "your-turn").replace(/Working|Your turn/, p.live + " running") : ""}
+      <span class="spacer"></span><span class="time" title="${new Date(p.last).toLocaleString()}">${rel(p.last)}</span></div>
+    ${p.rootShort ? `<div class="path">${esc(p.rootShort)}</div>` : ""}
+    <div class="row wrap" style="gap:12px">${tools}</div>
+    <div class="row" style="justify-content:space-between">
+      <div class="kv"><span><b>${p.sessions}</b> session${p.sessions === 1 ? "" : "s"}</span><span><b>${p.prompts}</b> prompts</span><span><b>${money(p.cost)}</b> est.</span></div>
+      ${spark(p.activity)}</div>
+    <div class="faint" style="font-size:12.5px;margin-top:-4px">Last: <span class="muted">${esc(p.lastTitle)}</span></div>
+    ${git}${note}
+    <div class="foot"><a href="#" data-project="${esc(p.name)}">Sessions &rsaquo;</a>${p.openTodos ? `<a href="#todos" class="muted">${p.openTodos} open to-do${p.openTodos > 1 ? "s" : ""}</a>` : ""}${p.notes > 1 ? `<span class="faint">${p.notes} notes</span>` : ""}</div>
+  </div>`;
+}
+
+async function viewProjects() {
+  const ov = await loadOverview(true);
+  const month = Date.now() - 30 * 864e5;
+  const shown = ov.projects.filter(p => S.showQuiet || p.last >= month || p.live);
+  const quiet = ov.projects.length - shown.length;
+  const tot = ov.projects.reduce((a, p) => (a.s += p.sessions, a.c += p.cost, a), {s: 0, c: 0});
+  $("#view").innerHTML = `
+    <div class="stats" style="margin-bottom:18px">
+      <div class="panel stat"><b>${ov.projects.length}</b><span>projects</span></div>
+      <div class="panel stat"><b>${tot.s}</b><span>agent sessions</span></div>
+      <div class="panel stat"><b>${ov.live}</b><span>running now</span></div>
+      <div class="panel stat"><b>${money(tot.c)}</b><span>estimated spend, all time</span></div>
+    </div>
+    <div class="toolbar"><h2 style="margin:0">Projects</h2><span class="spacer"></span>
+      ${quiet || S.showQuiet ? `<label class="muted" style="font-size:13px"><input type="checkbox" id="quiet" ${S.showQuiet ? "checked" : ""}> show ${quiet ? quiet + " " : ""}quiet projects (no activity in 30 days)</label>` : ""}</div>
+    ${shown.length ? `<div class="grid">${shown.map(projectCard).join("")}</div>` : `<div class="panel empty">No agent sessions found yet. Run Claude Code, Codex or Antigravity in a folder under your project roots, or try <span class="mono">python3 server.py --demo</span>.</div>`}`;
+  const q = $("#quiet"); if (q) q.onchange = () => { S.showQuiet = q.checked; viewProjects(); };
+}
+
+async function openProject(name) {
+  const ss = (await api("/api/project?name=" + encodeURIComponent(name))).sessions;
+  modal(`<div class="mhead"><h3>${esc(name)} <span class="faint" style="font-weight:400;font-size:13px">${ss.length} session${ss.length === 1 ? "" : "s"}</span></h3><button class="x" data-close>&times;</button></div>
+    <div class="list">${ss.map(sessionItem).join("") || `<div class="empty">No recent sessions</div>`}</div>`);
+}
+const sessionItem = s => `<div class="item click" data-session="${esc(s.id)}">${toolChip(s.tool)}<div class="grow"><div class="title">${esc(s.title)}</div></div>
+  ${s.live ? statusChip(s.live.status) : ""}<span class="time">${s.prompts} prompts</span><span class="time" style="width:60px;text-align:right">${money(s.cost)}</span><span class="time" style="width:70px;text-align:right">${rel(s.end)}</span></div>`;
+
+// ---------------------------------------------------------------- Live
+async function viewLive() {
+  const draw = async () => {
+    const d = await api("/api/live");
+    const lc = $("#livecount"); lc.hidden = !d.sessions.length; lc.textContent = d.sessions.length;
+    if (S.view !== "live") return;
+    const counts = {}; d.sessions.forEach(s => counts[s.live.status] = (counts[s.live.status] || 0) + 1);
+    $("#view").innerHTML = `<div class="toolbar"><h2 style="margin:0">Running now</h2>
+      ${Object.entries(counts).map(([k, n]) => `<span class="status s-${k}">${n} ${esc(STATUS[k] || k).toLowerCase()}</span>`).join("")}
+      <span class="spacer"></span><span class="faint" style="font-size:12px">updates every 5 s</span></div>` +
+      (d.sessions.length ? `<div class="live-grid">${d.sessions.map(liveCard).join("")}</div>`
+        : `<div class="panel empty">No agents are running right now.</div>`);
+  };
+  await draw();
+  S.liveTimer = setInterval(() => draw().catch(() => {}), 5000);
+}
+function liveCard(s) {
+  const n = s.now || {};
+  const plan = n.plan ? `<div class="row" style="font-size:12.5px"><span class="muted">Plan ${n.plan.done}/${n.plan.total}</span><div class="progress"><i style="width:${100 * n.plan.done / Math.max(1, n.plan.total)}%"></i></div></div>
+    ${n.plan.current ? `<div class="muted" style="font-size:12.5px">&rarr; ${esc(n.plan.current)}</div>` : ""}` : "";
+  return `<div class="live-card panel" data-session="${esc(s.id)}">
+    <div class="row">${statusChip(s.live.status)}${toolChip(s.tool)}${projChip(s.project)}<span class="spacer"></span><span class="time">since ${hm(s.live.since || s.start)}</span></div>
+    <div class="title">${esc(s.title)}</div>
+    ${n.ask ? `<div class="quote"><span class="k">Asked</span>${esc(n.ask.text)}</div>` : ""}
+    ${s.live.status !== "your-turn" && n.tool ? `<div class="quote"><span class="k">Now</span><span class="mono">${esc(n.tool.label)}</span> <span class="time">${rel(n.tool.t)}</span></div>` : ""}
+    ${plan}
+    ${n.reply && s.live.status !== "working" ? `<div class="quote"><span class="k">Said</span>${esc(n.reply.lead)}</div>` : ""}
+    ${n.reply && n.reply.question && s.live.status !== "working" ? `<div class="quote question"><span class="k">Asks you</span>${esc(n.reply.question)}</div>` : ""}
+    <div class="row faint" style="font-size:12px">${n.steps != null ? n.steps + " steps since your last message" : ""}<span class="spacer"></span>${s.prompts} prompts &middot; ${money(s.cost)}</div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- To-dos
+const BUCKETS = [["today", "Today"], ["week", "This week"], ["later", "Later"]];
+async function viewTodos() {
+  await loadOverview();
+  S.todos = (await api("/api/todos")).todos;
+  drawTodos();
+}
+function dueChip(due) {
+  if (!due) return "";
+  const t = today(), cls = due < t ? "late" : due <= addDays(t, 1) ? "soon" : "";
+  const txt = due === t ? "due today" : due === addDays(t, 1) ? "due tomorrow" : (due < t ? "overdue · " : "due ") + dayLabel(due, {month: "short", day: "numeric"});
+  return `<span class="due ${cls}">${txt}</span>`;
+}
+function todoRow(t) {
+  const src = t.source && t.source !== "you" ? toolChip(t.source) : "";
+  return `<div class="todo ${t.done ? "done" : ""}" data-id="${esc(t.id)}">
+    <button class="check ${t.done ? "on" : ""}" data-act="toggle" title="${t.done ? "Mark open" : "Mark done"}"></button>
+    <div class="txt"><span data-act="edit">${esc(t.text)}</span><div class="meta">${projChip(t.project)}${dueChip(t.done ? "" : t.due)}${src}${t.done && t.doneAt ? `<span class="time">${rel(t.doneAt)}</span>` : ""}</div></div>
+    <div class="acts">${t.done ? "" : BUCKETS.filter(b => b[0] !== t.bucket).map(b => `<button data-act="move" data-b="${b[0]}" title="Move to ${b[1]}">&rarr; ${b[1]}</button>`).join("")}<button data-act="del" title="Delete">&times;</button></div>
+  </div>`;
+}
+function drawTodos() {
+  const open = S.todos.filter(t => !t.done);
+  const sortOpen = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.created - b.created;
+  const done = S.todos.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  const byDay = {};
+  done.slice(0, 60).forEach(t => { const d = t.doneAt ? ymd(new Date(t.doneAt)) : "earlier"; (byDay[d] = byDay[d] || []).push(t); });
+  $("#view").innerHTML = `
+    <form class="addform panel" id="addform">
+      <input name="text" placeholder="Add a to-do&hellip;" required maxlength="500" autofocus>
+      <input name="project" placeholder="Project" list="projlist" maxlength="80">
+      <select name="bucket">${BUCKETS.map(b => `<option value="${b[0]}">${b[1]}</option>`).join("")}</select>
+      <input name="due" type="date" title="Due date">
+      <button class="btn primary">Add</button>
+      <datalist id="projlist">${projectNames().map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+    </form>
+    <div class="cols">${BUCKETS.map(([k, label]) => {
+      const items = open.filter(t => t.bucket === k).sort(sortOpen);
+      return `<div class="col panel"><h3>${label}<span class="faint">${items.length || ""}</span></h3>${items.map(todoRow).join("") || `<div class="todo faint" style="font-size:13px">Nothing here</div>`}</div>`;
+    }).join("")}</div>
+    <h2>Done</h2>
+    <div class="panel">${Object.entries(byDay).map(([d, ts]) => `<div style="padding:10px 14px 2px" class="faint"><b style="font-size:12px">${d === "earlier" ? "Earlier" : d === today() ? "Today" : dayLabel(d)}</b></div>${ts.map(todoRow).join("")}`).join("") || `<div class="empty">Nothing done yet. Finished agent sessions show up here by themselves.</div>`}</div>`;
+  $("#addform").onsubmit = async e => {
+    e.preventDefault();
+    const f = new FormData(e.target), body = Object.fromEntries(f.entries());
+    if (!body.text.trim()) return;
+    S.todos.push(await send("POST", "/api/todos", body));
+    drawTodos();
+    $("#addform input[name=text]").focus();
+  };
+}
+async function todoAction(el, act) {
+  const row = el.closest(".todo"), id = row.dataset.id, t = S.todos.find(x => x.id === id);
+  if (!t) return;
+  if (act === "toggle") Object.assign(t, await send("POST", "/api/todos/" + id, {done: !t.done}));
+  else if (act === "move") Object.assign(t, await send("POST", "/api/todos/" + id, {bucket: el.dataset.b}));
+  else if (act === "del") { await send("DELETE", "/api/todos/" + id); S.todos = S.todos.filter(x => x.id !== id); }
+  else if (act === "edit") {
+    const inp = document.createElement("input");
+    inp.className = "edit"; inp.value = t.text; inp.style.width = "100%";
+    el.replaceWith(inp); inp.focus();
+    let done = false;
+    const save = async ok => {
+      if (done) return; done = true;
+      if (ok && inp.value.trim() && inp.value.trim() !== t.text) Object.assign(t, await send("POST", "/api/todos/" + id, {text: inp.value}));
+      drawTodos();
+    };
+    inp.onkeydown = e => { if (e.key === "Enter") save(true); if (e.key === "Escape") save(false); };
+    inp.onblur = () => save(true);
+    return;
+  }
+  drawTodos();
+}
+
+// ---------------------------------------------------------------- Timeline
+async function viewTimeline() {
+  S.day = S.day || today();
+  S.weekEnd = S.weekEnd || today();
+  const [w, d] = await Promise.all([api("/api/week?end=" + S.weekEnd), api("/api/day?date=" + S.day)]);
+  const maxMin = Math.max(30, ...w.days.map(x => x.minutes));
+  const maxP = Math.max(1, ...w.projects.map(p => p.minutes));
+  const tt = w.totals;
+  $("#view").innerHTML = `
+    <div class="toolbar"><h2 style="margin:0">Week of ${dayLabel(w.start, {month: "short", day: "numeric"})} &ndash; ${dayLabel(w.end, {month: "short", day: "numeric"})}</h2>
+      <span class="spacer"></span><div class="seg"><button data-week="-7">&lsaquo; Previous</button><button data-week="0" ${w.end === today() ? "disabled" : ""}>This week</button><button data-week="7" ${w.end >= today() ? "disabled" : ""}>Next &rsaquo;</button></div></div>
+    <div class="stats" style="margin-bottom:14px">
+      <div class="panel stat"><b>${mins(tt.minutes)}</b><span>agent time, ${tt.activeDays} active days</span></div>
+      <div class="panel stat"><b>${tt.sessions}</b><span>sessions &middot; ${tt.prompts} prompts</span></div>
+      <div class="panel stat"><b>${tt.commits}</b><span>commits</span></div>
+      <div class="panel stat"><b>${tt.notes}</b><span>notes written</span></div>
+      <div class="panel stat"><b>${tt.done}</b><span>to-dos done</span></div>
+      <div class="panel stat"><b>${money(tt.cost)}</b><span>estimated spend</span></div>
+    </div>
+    <div class="two">
+      <div class="panel pad"><div class="weekbars">${w.days.map(x => `<div class="wb ${x.day === S.day ? "sel" : ""}" data-day="${x.day}" title="${x.sessions} sessions, ${x.commits} commits, ${x.done} done">
+        <span class="v">${x.minutes ? mins(x.minutes) : ""}</span><div class="b" style="height:${Math.max(2, x.minutes / maxMin * 170)}px"></div><span class="lbl">${dayLabel(x.day, {weekday: "short"})} ${parseDay(x.day).getDate()}</span></div>`).join("")}</div></div>
+      <div class="panel pad"><div class="label faint" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:600;margin-bottom:6px">Where the time went</div>
+        ${w.projects.map(p => `<div class="hbar"><span class="nm">${projChip(p.name)}</span><div class="track"><i style="width:${p.minutes / maxP * 100}%;background:${pcolor(p.name)}"></i></div><span class="n">${mins(p.minutes)}</span></div>`).join("") || `<div class="faint">No agent sessions this week.</div>`}
+      </div>
+    </div>
+    ${w.done.length ? `<div class="panel pad" style="margin-top:14px"><div class="faint" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:600;margin-bottom:6px">Finished this week</div>
+      <div class="row wrap" style="gap:6px 14px;font-size:13px">${w.done.map(t => `<span>${t.source && t.source !== "you" ? `<span class="dot" style="background:var(--${t.source})"></span> ` : "&check; "}${esc(t.text)} ${projChip(t.project)}</span>`).join("")}</div></div>` : ""}
+    <div class="toolbar" style="margin-top:26px"><div class="daynav"><button class="btn" data-day-step="-1">&lsaquo;</button><b>${dayLabel(d.day, {weekday: "long", month: "long", day: "numeric"})}</b><button class="btn" data-day-step="1" ${d.day >= today() ? "disabled" : ""}>&rsaquo;</button>${d.day !== today() ? `<button class="btn" data-day-step="0">Today</button>` : ""}</div>
+      <span class="spacer"></span><div class="kv"><span><b>${mins(d.totals.minutes)}</b> active</span><span><b>${d.totals.sessions}</b> sessions</span><span><b>${d.totals.prompts}</b> prompts</span><span><b>${d.totals.commits}</b> commits <span class="add">+${d.totals.added}</span> <span class="del">&minus;${d.totals.removed}</span></span><span><b>${d.totals.notes}</b> notes</span><span><b>${money(d.totals.cost)}</b></span></div></div>
+    <div class="panel pad" style="margin-bottom:14px">${hourStrip(d.hours)}</div>
+    <div class="panel list feed">${dayFeed(d) || `<div class="empty">Nothing recorded on this day.</div>`}</div>`;
+}
+function hourStrip(hours) {
+  let max = 12, cells = "";
+  for (let h = 0; h < 24; h++) {
+    const c = hours[h] || {};
+    cells += `<div title="${pad(h)}:00 ${esc(Object.entries(c).map(([p, n]) => p + " " + n * 5 + "m").join(", "))}">${Object.entries(c).map(([p, n]) => `<span style="height:${n / max * 100}%;background:${pcolor(p)}"></span>`).join("")}</div>`;
+  }
+  return `<div class="hours">${cells}</div><div class="hourlbl">${Array.from({length: 24}, (_, h) => `<span>${h % 3 ? "" : pad(h)}</span>`).join("")}</div>`;
+}
+function dayFeed(d) {
+  const ev = [];
+  d.sessions.forEach(s => ev.push({t: Math.max(s.start, parseDay(d.day).setHours(0, 0, 0, 0)), html: `<span class="kind" style="color:var(--${s.tool})">Session</span><div class="grow"><div class="title linkish" data-session="${esc(s.id)}">${esc(s.title)}</div><div class="row wrap" style="margin-top:2px">${toolChip(s.tool)}${projChip(s.project)}<span class="time">${mins(s.minutes)} &middot; ${s.dayPrompts} prompts &middot; ${money(s.dayCost)}</span></div></div>`}));
+  d.commits.forEach(c => ev.push({t: c.t, html: `<span class="kind">Commit</span><div class="grow"><div class="title">${esc(c.subject)}</div><div class="row" style="margin-top:2px"><span class="mono faint">${esc(c.hash)}</span>${projChip(c.project)}<span class="time"><span class="add">+${c.added}</span> <span class="del">&minus;${c.removed}</span></span></div></div>`}));
+  d.notes.forEach(n => ev.push({t: n.t, html: `<span class="kind">Note</span><div class="grow"><div class="title linkish" data-note="${esc(n.path)}">${esc(n.title)}</div><div class="row" style="margin-top:2px">${projChip(n.project)}<span class="mono faint">${esc(n.name)}</span></div></div>`}));
+  d.done.forEach(t => ev.push({t: t.doneAt, html: `<span class="kind" style="color:var(--ok)">Done</span><div class="grow"><div class="title">${esc(t.text)}</div><div class="row" style="margin-top:2px">${projChip(t.project)}${t.source && t.source !== "you" ? toolChip(t.source) : ""}</div></div>`}));
+  ev.sort((a, b) => a.t - b.t);
+  return ev.map(e => `<div class="item"><span class="time" style="width:42px">${hm(e.t)}</span>${e.html}</div>`).join("");
+}
+
+// ---------------------------------------------------------------- Usage
+async function viewUsage() {
+  const u = await api("/api/usage?days=" + S.usageDays);
+  const maxProj = Math.max(0.01, ...u.projects.map(p => p.cost));
+  const sessions = u.tools.reduce((a, t) => a + t.sessions, 0);
+  $("#view").innerHTML = `
+    <div class="toolbar"><h2 style="margin:0">Usage, ${dayLabel(u.range[0], {month: "short", day: "numeric"})} &ndash; ${dayLabel(u.range[1], {month: "short", day: "numeric"})}</h2><span class="spacer"></span>
+      <div class="seg">${[7, 30, 90].map(n => `<button data-days="${n}" class="${n === S.usageDays ? "on" : ""}">${n} days</button>`).join("")}</div></div>
+    <div class="stats" style="margin-bottom:14px">
+      <div class="panel stat"><b>${money(u.total.cost)}</b><span>estimated at API prices</span></div>
+      <div class="panel stat"><b>${tok(u.total.tokens)}</b><span>tokens (input + output + cache writes)</span></div>
+      <div class="panel stat"><b>${sessions}</b><span>sessions</span></div>
+      ${u.tools.map(t => `<div class="panel stat"><b>${money(t.cost)}</b><span>${toolChip(t.name)} &middot; ${t.sessions} sessions</span></div>`).join("")}
+    </div>
+    <div class="panel pad">${costChart(u.days)}</div>
+    <div class="two" style="margin-top:14px">
+      <div class="panel"><table><tr><th>Project</th><th></th><th class="r">Tokens</th><th class="r">Sessions</th><th class="r">Est. cost</th></tr>
+        ${u.projects.map(p => `<tr><td>${projChip(p.name)}</td><td style="width:30%"><div class="hbar" style="display:block;padding:0"><div class="track"><i style="width:${p.cost / maxProj * 100}%;background:${pcolor(p.name)}"></i></div></div></td><td class="r">${tok(p.tokens)}</td><td class="r">${p.sessions}</td><td class="r">${money(p.cost)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No usage in this range.</td></tr>`}</table></div>
+      <div class="panel"><table><tr><th>Model</th><th class="r">Input</th><th class="r">Output</th><th class="r">Cache w / r</th><th class="r">Est. cost</th></tr>
+        ${u.models.map(m => `<tr><td class="mono">${esc(m.name)}</td><td class="r">${tok(m.input)}</td><td class="r">${tok(m.output)}</td><td class="r">${tok(m.cacheWrite)} / ${tok(m.cacheRead)}</td><td class="r">${m.priced ? money(m.cost) : `<span class="faint" title="Add this model to prices.json">no price</span>`}</td></tr>`).join("")}</table></div>
+    </div>
+    <p class="faint" style="font-size:12px;margin-top:14px">Costs are estimates at public API list prices from <span class="mono">prices.json</span> (longest model-id prefix wins). A subscription plan is billed differently.${u.unpriced.length ? " Models without a price count as $0: " + u.unpriced.map(esc).join(", ") + "." : ""}</p>`;
+}
+function costChart(days) {
+  const W = 1000, H = 190, padL = 44, padB = 22, padT = 10, n = days.length;
+  const max = Math.max(1, ...days.map(d => d.cost));
+  const step = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / step) * step;
+  const bw = (W - padL) / n;
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">`;
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + (H - padB - padT) * (1 - i / 4) + 0.5;
+    s += `<line x1="${padL}" x2="${W}" y1="${y}" y2="${y}"/><text x="${padL - 6}" y="${y + 3}" text-anchor="end">$${Math.round(top * i / 4)}</text>`;
+  }
+  days.forEach((d, i) => {
+    const h = d.cost / top * (H - padB - padT), x = padL + i * bw + bw * 0.15;
+    s += `<rect class="bar" x="${x}" y="${H - padB - h}" width="${bw * 0.7}" height="${Math.max(h, d.cost ? 1 : 0)}" rx="2"><title>${d.day}: ${money(d.cost)}, ${tok(d.tokens)} tokens, ${d.sessions} sessions</title></rect>`;
+    if (n <= 31 ? i % Math.ceil(n / 10) === 0 : i % 14 === 0) s += `<text x="${x + bw * 0.35}" y="${H - 6}" text-anchor="middle">${dayLabel(d.day, {month: "short", day: "numeric"})}</text>`;
+  });
+  return s + "</svg>";
+}
+
+// ---------------------------------------------------------------- modals: session, note
+function modal(html) { $("#modal").innerHTML = html; $("#modal").classList.add("on"); $("#veil").classList.add("on"); $("#modal").scrollTop = 0; }
+function closeModal() { $("#modal").classList.remove("on"); $("#veil").classList.remove("on"); }
+$("#veil").onclick = closeModal;
+document.addEventListener("keydown", e => { if (e.key === "Escape") { closeModal(); $("#results").classList.remove("on"); } if (e.key === "/" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); $("#q").focus(); } });
+
+async function openSession(id) {
+  const s = await api("/api/session/" + encodeURIComponent(id));
+  const steps = s.steps.steps.map(st => st.k === "tool"
+    ? `<div class="step tool"><span class="time tm">${hm(st.t)}</span><div class="body">${esc(st.label)}${st.err ? `<span class="err">${esc(st.err)}</span>` : ""}</div></div>`
+    : `<div class="step ${st.k}"><span class="time tm">${hm(st.t)}</span><div class="body">${esc(st.text)}</div></div>`).join("");
+  modal(`<div class="mhead"><div style="flex:1"><h3>${esc(s.title)}</h3>
+      <div class="row wrap" style="margin-top:6px">${toolChip(s.tool)}${projChip(s.project)}${s.live ? statusChip(s.live.status) : ""}${s.branch ? `<span class="chip mono">${esc(s.branch)}</span>` : ""}<span class="chip mono">${esc(s.model)}</span></div>
+      <div class="kv" style="margin-top:8px"><span>${new Date(s.start).toLocaleString()} &ndash; ${hm(s.end)}</span><span><b>${s.prompts}</b> prompts</span><span><b>${s.turns}</b> replies</span><span><b>${tok(s.tokens)}</b> tokens</span><span><b>${money(s.cost)}</b> est.</span>${s.cwd ? `<span class="mono">${esc(s.cwd)}</span>` : ""}</div></div>
+      <button class="x" data-close>&times;</button></div>
+    <div class="mbody">${s.steps.partial ? `<p class="faint" style="margin-top:0">Your last ${s.steps.steps.length} messages (${esc(TOOLS[s.tool])} transcripts are summarized).</p>` : s.steps.total > s.steps.steps.length ? `<p class="faint" style="margin-top:0">Last ${s.steps.steps.length} of ${s.steps.total} steps.</p>` : ""}${steps || `<div class="faint">No steps recorded.</div>`}</div>`);
+}
+
+function md(text) {
+  const lines = String(text).split("\n"); let out = "", inList = false, inCode = false;
+  const inline = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+  for (const ln of lines) {
+    if (ln.startsWith("```")) { out += inCode ? "</pre>" : (inList ? "</ul>" : "") + "<pre>"; inList = inList && inCode; inCode = !inCode; continue; }
+    if (inCode) { out += esc(ln) + "\n"; continue; }
+    const h = ln.match(/^(#{1,3})\s+(.*)/), li = ln.match(/^\s*[-*]\s+(\[[ xX]\]\s+)?(.*)/);
+    if (li) { if (!inList) { out += "<ul>"; inList = true; } out += `<li>${li[1] ? (li[1].includes("x") || li[1].includes("X") ? "&#9745; " : "&#9744; ") : ""}${inline(li[2])}</li>`; continue; }
+    if (inList) { out += "</ul>"; inList = false; }
+    if (h) out += `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`;
+    else if (ln.trim()) out += `<p>${inline(ln)}</p>`;
+  }
+  return out + (inList ? "</ul>" : "") + (inCode ? "</pre>" : "");
+}
+async function openNote(path) {
+  const n = await api("/api/note?path=" + encodeURIComponent(path));
+  modal(`<div class="mhead"><div style="flex:1"><h3>${esc(n.title)}</h3><div class="mono faint" style="margin-top:4px">${esc(n.short || n.path)}</div></div><button class="x" data-close>&times;</button></div>
+    <div class="mbody md">${md(n.text.replace(/^# .*\n/, ""))}</div>`);
+}
+
+// ---------------------------------------------------------------- search
+let searchTimer = null;
+$("#q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 220); });
+$("#q").addEventListener("focus", () => { if ($("#q").value.trim()) $("#results").classList.add("on"); });
+async function runSearch() {
+  const q = $("#q").value.trim(), box = $("#results");
+  if (!q) { box.classList.remove("on"); return; }
+  const r = await api("/api/search?q=" + encodeURIComponent(q));
+  if ($("#q").value.trim() !== q) return;
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const hl = s => esc(s).replace(new RegExp("(" + words.map(esc).join("|") + ")", "gi"), "<mark>$1</mark>");
+  let html = "";
+  if (r.sessions.length) html += `<h4>Sessions</h4>` + r.sessions.slice(0, 8).map(s => `<div class="item click" data-session="${esc(s.id)}">${toolChip(s.tool)}<div class="grow"><div class="title">${hl(s.title)}</div></div>${projChip(s.project)}<span class="time">${rel(s.end)}</span></div>`).join("");
+  if (r.notes.length) html += `<h4>Notes</h4>` + r.notes.slice(0, 6).map(n => `<div class="item click" data-note="${esc(n.path)}"><div class="grow"><div class="title">${hl(n.title)}</div>${n.snippet ? `<div class="snip">${hl(n.snippet)}</div>` : ""}</div>${projChip(n.project)}</div>`).join("");
+  if (r.todos.length) html += `<h4>To-dos</h4>` + r.todos.slice(0, 6).map(t => `<div class="item click" data-goto="todos"><span class="check ${t.done ? "on" : ""}" style="pointer-events:none"></span><div class="grow"><div class="title">${hl(t.text)}</div></div>${projChip(t.project)}</div>`).join("");
+  box.innerHTML = html || `<div class="empty">Nothing matches &ldquo;${esc(q)}&rdquo;</div>`;
+  box.classList.add("on");
+}
+document.addEventListener("click", e => { if (!e.target.closest(".search")) $("#results").classList.remove("on"); });
+
+// ---------------------------------------------------------------- one click handler for the whole page
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-session],[data-note],[data-project],[data-close],[data-act],[data-day],[data-day-step],[data-week],[data-days],[data-goto]");
+  if (!t) return;
+  const ds = t.dataset;
+  if (ds.act) { e.preventDefault(); todoAction(t, ds.act).catch(err => alert(err.message)); return; }
+  if (ds.close !== undefined) return closeModal();
+  if (ds.session) { $("#results").classList.remove("on"); return openSession(ds.session).catch(err => alert(err.message)); }
+  if (ds.note) { $("#results").classList.remove("on"); return openNote(ds.note).catch(err => alert(err.message)); }
+  if (ds.project) { e.preventDefault(); return openProject(ds.project).catch(err => alert(err.message)); }
+  if (ds.goto) { $("#results").classList.remove("on"); location.hash = ds.goto; return; }
+  if (ds.day) { S.day = ds.day; return viewTimeline(); }
+  if (ds.dayStep) {
+    S.day = ds.dayStep === "0" ? today() : addDays(S.day, +ds.dayStep);
+    if (S.day < addDays(S.weekEnd, -6)) S.weekEnd = S.day;                       // stepped before the week: it becomes the last day
+    else if (S.day > S.weekEnd) S.weekEnd = addDays(S.day, 6) > today() ? today() : addDays(S.day, 6);
+    return viewTimeline();
+  }
+  if (ds.week) { S.weekEnd = ds.week === "0" ? today() : addDays(S.weekEnd, +ds.week); if (S.weekEnd > today()) S.weekEnd = today(); S.day = S.weekEnd; return viewTimeline(); }
+  if (ds.days) { S.usageDays = +ds.days; return viewUsage(); }
+});
+
+route();
+setInterval(() => { if (S.view === "projects" && !document.hidden && !$("#modal").classList.contains("on")) viewProjects().catch(() => {}); }, 60000);
+</script>
+</body>
+</html>
