@@ -355,7 +355,7 @@ function projectCard(p) {
 async function viewProjects() {
   const ov = await loadOverview(true);
   const month = Date.now() - 30 * 864e5;
-  const shown = ov.projects.filter(p => S.showQuiet || p.last >= month || p.live);
+  const shown = ov.projects.filter(p => S.showQuiet || (p.name !== "scratch" && (p.last >= month || p.live)));
   const quiet = ov.projects.length - shown.length;
   const tot = ov.projects.reduce((a, p) => (a.s += p.sessions, a.c += p.cost, a), {s: 0, c: 0});
   $("#view").innerHTML = `
@@ -366,7 +366,7 @@ async function viewProjects() {
       <div class="panel stat"><b>${money(tot.c)}</b><span>estimated spend, all time</span></div>
     </div>
     <div class="toolbar"><h2 style="margin:0">Projects</h2><span class="spacer"></span>
-      ${quiet || S.showQuiet ? `<label class="muted" style="font-size:13px"><input type="checkbox" id="quiet" ${S.showQuiet ? "checked" : ""}> show ${quiet ? quiet + " " : ""}quiet projects (no activity in 30 days)</label>` : ""}</div>
+      ${quiet || S.showQuiet ? `<label class="muted" style="font-size:13px"><input type="checkbox" id="quiet" ${S.showQuiet ? "checked" : ""}> show ${quiet ? quiet + " " : ""}hidden (temp-folder runs and projects quiet for 30 days)</label>` : ""}</div>
     ${shown.length ? `<div class="grid">${shown.map(projectCard).join("")}</div>` : `<div class="panel empty">No agent sessions found yet. Run Claude Code, Codex or Antigravity in a folder under your project roots, or try <span class="mono">python3 server.py --demo</span>.</div>`}`;
   const q = $("#quiet"); if (q) q.onchange = () => { S.showQuiet = q.checked; viewProjects(); };
 }

@@ -84,7 +84,7 @@ Defaults work for most setups. Override with environment variables or `data/conf
 | Turn finished sessions into done to-dos | `autoDoneTodos` | `true` |
 | Ignore sessions whose folder contains | `ignore` | none |
 
-A session belongs to the first-level folder under a root it ran in: `~/code/api-gateway/src` is project `api-gateway`. Sessions in the home folder go to `home`, in temp folders to `scratch`.
+A session belongs to the first-level folder under a root it ran in: `~/code/api-gateway/src` is project `api-gateway`. Sessions in the home folder go to `home`, in temp folders to `scratch`, which is hidden on the Projects tab until you tick "show hidden" (its sessions still count in Usage and Timeline).
 
 ## How it works
 

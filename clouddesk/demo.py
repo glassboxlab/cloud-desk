@@ -25,8 +25,8 @@ PROJECTS = {
 }
 WEIGHT = {"api-gateway": 9, "ml-pipeline": 8, "web-dashboard": 7, "mobile-app": 4, "data-warehouse": 4,
           "infra-terraform": 3, "docs-site": 2, "auth-service": 5}
-TOOL_MODELS = {"claude": ["claude-opus-5-5", "claude-opus-5-5", "claude-sonnet-5-5"], "codex": ["gpt-5-codex"],
-               "agy": ["gemini-2.5-pro"]}
+TOOL_MODELS = {"claude": ["claude-opus-5-5", "claude-opus-5-5", "claude-sonnet-5-5"], "codex": ["gpt-6.2-sol"],
+               "agy": ["gemini-4-neon"]}
 FOLLOWUPS = ["Run the tests again and fix what fails", "Good. Now update the README section",
              "Can you also handle the empty case?", "Commit this with a clear message",
              "Show me the diff before you push", "Add a regression test for that bug",
@@ -35,12 +35,26 @@ STEPS = ["Reading {f}", "Editing {f}", "Running pytest -x", "Searching for {w}",
          "Editing {f}", "Running npm test", "Reading {f}"]
 FILES = ["router.py", "limits.py", "train.py", "features.sql", "Table.tsx", "main.tf", "auth.go", "README.md",
          "handlers.ts", "config.yaml"]
-COMMITS = ["Add {t}", "Fix {t}", "Refactor {t}", "Test {t}", "Docs: {t}"]
 TOPICS = ["rate limiter", "retry logic", "feature backfill", "chart theme", "login flow", "node pool",
           "metric docs", "key rotation", "offline queue", "parquet writer", "error pages", "CI cache"]
-NEXT = ["Load-test the new limits at 2x peak", "Ask for review on the middleware PR", "Delete the old cache keys",
-        "Re-run the nightly job and compare AUC", "Add alert thresholds to the runbook", "Ship behind a feature flag",
-        "Write the migration note for the team", "Check p95 latency after deploy"]
+NEXT = {
+    "api-gateway": ["Load-test the new limits at 2x peak", "Ask for review on the middleware PR",
+                    "Add the 429 rate to the gateway dashboard", "Ship behind a feature flag"],
+    "ml-pipeline": ["Re-run the nightly job and compare AUC", "Check GPU memory on the full eval set",
+                    "Write up the label change for the team", "Delete the old feature snapshots"],
+    "web-dashboard": ["Run Lighthouse again on mobile", "Ask design to check the empty states",
+                      "Remove the old table component", "Ship behind a feature flag"],
+    "mobile-app": ["Test on a real Android 14 device", "Submit the beta build to TestFlight",
+                   "Check the crash rate after release", "Add the new strings for translation"],
+    "data-warehouse": ["Rebuild the dbt docs site", "Compare row counts with the old table",
+                       "Tell analytics about the new partitions", "Drop the duplicate staging table"],
+    "infra-terraform": ["Run terraform plan against prod", "Add alert thresholds to the runbook",
+                        "Drain the old node group", "Rotate the CI deploy key"],
+    "docs-site": ["Fix the redirects for renamed pages", "Ask support to review the quickstart",
+                  "Add search analytics", "Check links in the API reference"],
+    "auth-service": ["Test passkeys on Safari and Firefox", "Write the key-rotation runbook",
+                     "Ask security to review the revocation endpoint", "Ship behind a feature flag"],
+}
 
 
 class DemoSource:
@@ -137,7 +151,8 @@ class DemoSource:
             for _ in range(rnd.choice([0, 1, 1, 2, 3])):
                 t = rnd.randint(int(r["start"]), int(r["end"]))
                 out.append({"t": t, "hash": "%07x" % rnd.getrandbits(28), "project": r["project"],
-                            "subject": rnd.choice(COMMITS).format(t=rnd.choice(TOPICS)),
+                            "subject": rnd.choice([r["title"], "Test: " + r["title"].lower(),
+                                        "Fix review comments on " + r["title"].lower()]),
                             "added": rnd.randint(4, 240), "removed": rnd.randint(0, 90)})
         out.sort(key=lambda c: c["t"])
         return out
@@ -150,7 +165,7 @@ class DemoSource:
                 day = day_of(r["end"])
                 slug = r["title"].lower().replace("/", " ").split()[:3]
                 path = "~/code/%s/md-files/%s-%s.md" % (proj, day, "-".join(slug))
-                nxt = rnd.sample(NEXT, 3)
+                nxt = rnd.sample(NEXT[proj], 3)
                 text = ("# %s\n\ngoal: %s\ndone: first pass merged on branch %s\nverified: unit tests green, "
                         "manual check on staging\ngotcha: the fixture clock is UTC, the app is local time\n\n"
                         "## Next steps\n- %s\n- %s\n- [ ] %s\n" % (r["title"], r["title"].lower(), r["branch"],
@@ -195,11 +210,11 @@ class DemoSource:
         ask = {"t": row["asks"][-1]["t"], "text": row["asks"][-1]["text"]}
         if status == "working":
             return {"ask": ask, "steps": 14, "tool": {"t": row["end"], "label": "Running pytest tests/ -x"},
-                    "recent": ["Editing limits.py", "Editing test_limits.py", "Running pytest tests/ -x"],
+                    "recent": ["Editing the module", "Editing its tests", "Running pytest tests/ -x"],
                     "plan": {"done": 3, "total": 5, "current": "Running the test suite"}}
         if status == "needs-you":
-            return {"ask": ask, "steps": 6, "tool": {"t": row["end"], "label": "Bash: terraform apply (needs approval)"},
-                    "recent": ["Reading main.tf", "Running terraform plan"]}
+            return {"ask": ask, "steps": 6, "tool": {"t": row["end"], "label": "Bash: make migrate (needs approval)"},
+                    "recent": ["Editing migrations/0042_add_table.sql", "Running make migrate-dry-run"]}
         return {"ask": ask, "steps": 22, "reply": {"t": row["end"], "lead": "All 128 tests pass and the table now renders "
                 "10k rows without jank.", "question": "Should I open the pull request?"}}
 
