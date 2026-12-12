@@ -1,0 +1,6 @@
+data/
+md-files/
+out/
+__pycache__/
+*.pyc
+.DS_Store
