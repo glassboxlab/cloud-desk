@@ -354,6 +354,13 @@ class Desk:
                          "done": sum(1 for t in todos if t.get("done") and t.get("doneAt") and day_of(t["doneAt"]) == d)})
         done = sorted((t for t in todos if t.get("done") and t.get("doneAt") and start <= day_of(t["doneAt"]) <= end),
                       key=lambda t: -t["doneAt"])
+        seen, uniq = set(), []          # one line per task: an agent can finish the same task in several sessions
+        for t in done:
+            key = ((t.get("text") or "").strip().lower(), t.get("project") or "")
+            if key not in seen:
+                seen.add(key)
+                uniq.append(t)
+        done = uniq
         tot = {k: sum(d[k] for d in days) for k in ("minutes", "sessions", "prompts", "commits", "notes", "done")}
         tot["cost"] = round(sum(d["cost"] for d in days), 2)
         tot["activeDays"] = sum(1 for d in days if d["minutes"])

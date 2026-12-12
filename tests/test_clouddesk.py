@@ -183,6 +183,17 @@ class Todos(unittest.TestCase):
         self.assertTrue(all(t["done"] and t["agentKey"].split(":", 1)[1] not in live for t in desk.store.all()))
 
 
+    def test_week_lists_each_finished_task_once(self):
+        src = DemoSource()
+        desk = Desk(src, TodoStore(), Pricer(load_prices()))
+        now = src.now_ms
+        desk.store.add_agent_done("claude:a", "Fix login", "api", now - 3600000, "claude")
+        desk.store.add_agent_done("codex:b", "Fix login", "api", now - 7200000, "codex")
+        texts = [(t["text"], t["project"]) for t in desk.week()["done"]]
+        self.assertEqual(texts.count(("Fix login", "api")), 1)
+        self.assertEqual(len(texts), len(set(texts)))
+
+
 class Http(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
