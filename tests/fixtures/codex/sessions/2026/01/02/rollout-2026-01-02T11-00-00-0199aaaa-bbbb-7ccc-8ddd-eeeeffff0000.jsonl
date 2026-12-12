@@ -1,0 +1,11 @@
+{"timestamp":"2026-01-02T11:00:00.000Z","type":"session_meta","payload":{"id":"0199aaaa-bbbb-7ccc-8ddd-eeeeffff0000","cwd":"/work/code/ml-pipeline","originator":"codex_cli","source":"cli"}}
+{"timestamp":"2026-01-02T11:00:01.000Z","type":"turn_context","payload":{"cwd":"/work/code/ml-pipeline","model":"gpt-5-codex"}}
+{"timestamp":"2026-01-02T11:00:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>cwd</environment_context>"}]}}
+{"timestamp":"2026-01-02T11:00:02.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}
+{"timestamp":"2026-01-02T11:00:02.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Speed up the parquet writer"}]}}
+{"timestamp":"2026-01-02T11:00:30.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done."}]}}
+{"timestamp":"2026-01-02T11:00:31.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":10000,"cached_input_tokens":4000,"output_tokens":1000,"total_tokens":11000}}}}
+{"timestamp":"2026-01-02T11:00:31.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":10000,"cached_input_tokens":4000,"output_tokens":1000,"total_tokens":11000}}}}
+{"timestamp":"2026-01-02T11:01:00.000Z","type":"event_msg","payload":{"type":"task_complete"}}
+{"timestamp":"2026-01-02T11:02:00.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Now profile it"}]}}
+{"timestamp":"2026-01-02T11:03:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":16000,"cached_input_tokens":9000,"output_tokens":1500,"total_tokens":17500}}}}
