@@ -211,7 +211,7 @@ def main(argv=None):
         sys.exit("cloud-desk: cannot listen on 127.0.0.1:%d (%s). Try --port." % (port, e.strerror or e))
     url = "http://127.0.0.1:%d/" % srv.server_address[1]
     mode = "demo data" if a.demo else "reading " + ", ".join(cfg.short(r) for r in cfg.roots)
-    print("Cloud Desk %s on %s  (%s)  Ctrl+C to stop" % (__version__, url, mode))
+    print("Cloud Desk %s on %s  (%s)  Ctrl+C to stop" % (__version__, url, mode), flush=True)
     if not a.demo:
         threading.Thread(target=_background, args=(desk,), daemon=True).start()
     if a.open:
