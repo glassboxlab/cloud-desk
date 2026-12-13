@@ -8,12 +8,52 @@ import time
 from collections import Counter, defaultdict
 
 from . import gitnotes
-from .sources import Scanner, claude_live, claude_now, claude_steps
-from .util import DAY_MS, day_of, day_start, first_sentences, shift_day, today
+from .sources import AGY_UNKNOWN, TOK_N, Scanner, agy_default_model, claude_live, claude_now, claude_steps
+from .util import DAY_MS, day_of, day_start, first_sentences, now, shift_day, today
 
 TOOLS = {"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity"}
 LIVE_WINDOW_MS = 30 * 60 * 1000      # Codex / Antigravity: mid-task and active this recently = still running
 IDLE_DONE_MS = 15 * 60 * 1000        # a session quiet this long (and not running) counts as finished
+
+
+def _fold_subagents(row, subs):
+    """Add the tokens and active time of a session's subagents to the session (copies, not in place)."""
+    tok = {d: {m: list(v) for m, v in mt.items()} for d, mt in (row.get("dayModelTok") or {}).items()}
+    buckets = {d: set(v) for d, v in (row.get("buckets") or {}).items()}
+    for s in subs:
+        for d, mt in (s.get("dayModelTok") or {}).items():
+            for m, v in mt.items():
+                cur = tok.setdefault(d, {}).setdefault(m, [0] * TOK_N)
+                for i, x in enumerate(v[:TOK_N]):
+                    cur[i] += x
+        for d, b in (s.get("buckets") or {}).items():
+            buckets.setdefault(d, set()).update(b)
+        if s.get("start"):
+            row["start"] = min(row["start"], s["start"])
+            row["end"] = max(row["end"] or 0, s["end"] or 0)
+    row["dayModelTok"] = tok
+    row["buckets"] = {d: sorted(v) for d, v in buckets.items()}
+    row["subagents"] = len(subs)
+
+
+def _name_agy_model(row, fallback):
+    """Antigravity turns logged without a model: price them as the session's own model, else `fallback`."""
+    named = [m for m in (row.get("models") or {}) if m != AGY_UNKNOWN]
+    model = max(named, key=row["models"].get) if named else fallback
+    if not model:
+        return
+    tok = {}
+    for d, mt in (row.get("dayModelTok") or {}).items():
+        tok[d] = {m: list(v) for m, v in mt.items() if m != AGY_UNKNOWN}
+        if AGY_UNKNOWN in mt:
+            cur = tok[d].setdefault(model, [0] * TOK_N)
+            for i, x in enumerate(mt[AGY_UNKNOWN][:TOK_N]):
+                cur[i] += x
+    row["dayModelTok"] = tok
+    models = dict(row.get("models") or {})
+    if AGY_UNKNOWN in models:
+        models[model] = models.get(model, 0) + models.pop(AGY_UNKNOWN)
+    row["models"] = models
 
 
 class LocalSource:
@@ -24,33 +64,62 @@ class LocalSource:
     def __init__(self, cfg):
         self.cfg = cfg
         self.scanner = Scanner(cfg)
+        self.assumed = {}
 
     def sessions(self):
-        cfg, firsts, out = self.cfg, set(), []
+        """Session rows with project and root. Subagent transcripts are folded into their parent session,
+        Codex copies of Claude Code sessions are dropped, and every row gets a unique id."""
+        cfg, firsts, out, ids = self.cfg, set(), [], set()
         rows = self.scanner.scan()
+        subs = defaultdict(list)
         for r in rows:
-            if r["tool"] == "claude" and r["first"]:
+            if r.get("sub"):
+                parent = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(r["file"]))), r["sub"] + ".jsonl")
+                subs[parent].append(r)
+            elif r["tool"] == "claude" and r["first"]:
                 firsts.add(r["first"][:80])
+        agy_model = None
         for r in rows:
-            if not r.get("start") or not r.get("prompts"):
+            if r.get("sub") or not r.get("start") or not r.get("prompts"):
                 continue
             if r.get("imported") or (r["tool"] == "codex" and r["first"][:80] in firsts):
                 continue   # Codex can import Claude Code sessions; count them once
             if cfg.ignored(r.get("cwd")):
                 continue
             row = dict(r)
+            if r["file"] in subs:
+                _fold_subagents(row, subs[r["file"]])
+            if r["tool"] == "agy" and any(AGY_UNKNOWN in mt for mt in (r.get("dayModelTok") or {}).values()):
+                if agy_model is None:
+                    agy_model = cfg.agy_model or agy_default_model(cfg.gemini_dir)
+                _name_agy_model(row, agy_model)
+            if row["id"] in ids:          # the same transcript copied into two project folders
+                row["id"] = "%s~%d" % (row["id"], len(ids))
+            ids.add(row["id"])
             row["project"], row["root"] = cfg.project_of(r.get("cwd"))
             out.append(row)
+        self.assumed = {AGY_UNKNOWN: agy_model} if agy_model else {}
         return out
+
+    def describe(self):
+        """Where transcripts are looked for and how many were found (for the first-run screen)."""
+        cfg, n = self.cfg, self.scanner.counts
+        return {"roots": [cfg.short(r) for r in cfg.roots],
+                "sources": [{"tool": "claude", "dir": cfg.short(os.path.join(cfg.claude_dir, "projects")),
+                             "files": n.get("claude", 0)},
+                            {"tool": "codex", "dir": cfg.short(os.path.join(cfg.codex_dir, "sessions")),
+                             "files": n.get("codex", 0)},
+                            {"tool": "agy", "dir": cfg.short(os.path.join(cfg.gemini_dir, "antigravity-cli")),
+                             "files": n.get("agy", 0)}]}
 
     def live(self, rows):
         """{session id: {status, since}} for sessions running now."""
         out = {}
         for sid, info in claude_live(self.cfg.claude_dir).items():
             out[sid] = {"status": info["status"], "since": info.get("since"), "statusSince": info.get("statusSince")}
-        now = time.time() * 1000
+        t = now() * 1000
         for r in rows:
-            if r["tool"] != "claude" and r.get("working") and now - (r["end"] or 0) < LIVE_WINDOW_MS:
+            if r["tool"] != "claude" and r.get("working") and t - (r["end"] or 0) < LIVE_WINDOW_MS:
                 out[r["id"]] = {"status": "working", "since": r["start"]}
         return out
 
@@ -104,6 +173,23 @@ class LocalSource:
         return self.cfg.short(path)
 
 
+def _snippet(text, i, before=60, after=140):
+    """A one-line excerpt around position i that starts and ends on word boundaries."""
+    a, b = max(0, i - before), min(len(text), i + after)
+    if a > 0:
+        sp = text.find(" ", a, i)
+        a = sp + 1 if sp >= 0 else a
+    if b < len(text):
+        sp = text.rfind(" ", i, b)
+        b = sp if sp > i else b
+    return ("… " if a > 0 else "") + first_sentences(text[a:b], 400) + (" …" if b < len(text) else "")
+
+
+def _billed(v):
+    """Tokens that count toward 'tokens': input, output and cache writes (cache reads are listed apart)."""
+    return v[0] + v[1] + v[2] + (v[4] if len(v) > 4 else 0)
+
+
 class Desk:
     def __init__(self, source, store, pricer, auto_done=True):
         self.src, self.store, self.pricer = source, store, pricer
@@ -122,12 +208,16 @@ class Desk:
             for r in rows:
                 r["dayCost"] = {d: self.pricer.cost(mt) for d, mt in (r.get("dayModelTok") or {}).items()}
                 r["cost"] = round(sum(r["dayCost"].values()), 4)
-                r["tokens"] = sum(sum(v[:3]) for mt in (r.get("dayModelTok") or {}).values() for v in mt.values())
+                r["tokens"] = sum(_billed(v) for mt in (r.get("dayModelTok") or {}).values() for v in mt.values())
                 r["model"] = max(r["models"], key=r["models"].get) if r.get("models") else ""
             live = self.src.live(rows)
             v = (rows, live)
             self._ov = (time.time(), v)
             return v
+
+    def refresh(self):
+        """Re-read changed transcripts now (the background thread calls this so pages never wait on a scan)."""
+        return self._rows(ttl=0)
 
     @staticmethod
     def _light(r, live=None):
@@ -177,9 +267,10 @@ class Desk:
             out.append(p)
         out.sort(key=lambda p: (p["live"] > 0, p["last"]), reverse=True)
         recent = sorted(rows, key=lambda r: r["end"] or 0, reverse=True)[:400]
-        return {"now": int(time.time() * 1000), "demo": bool(getattr(self.src, "demo", False)),
+        return {"now": int(now() * 1000), "demo": bool(getattr(self.src, "demo", False)),
                 "projects": out, "sessions": [self._light(r, live.get(r["id"])) for r in recent],
-                "live": len(live), "tools": TOOLS}
+                "live": len(live), "tools": TOOLS,
+                "setup": self.src.describe() if hasattr(self.src, "describe") else None}
 
     def _note_text(self, path):
         try:
@@ -214,7 +305,7 @@ class Desk:
             out.append(item)
         order = {"needs-you": 0, "your-turn": 1, "working": 2}
         out.sort(key=lambda x: (order.get(x["live"]["status"], 3), -(x["end"] or 0)))
-        return {"now": int(time.time() * 1000), "sessions": out}
+        return {"now": int(now() * 1000), "sessions": out}
 
     def project(self, name):
         rows, live = self._rows()
@@ -228,6 +319,7 @@ class Desk:
             return None
         out = self._light(r, live.get(sid))
         out.update(first=r["first"], last=r["last"], models=r.get("models", {}), cwd=self.src.short(r.get("cwd", "")),
+                   subagents=r.get("subagents", 0),
                    activity=r.get("activity", {}), steps=self.src.steps(r))
         return out
 
@@ -250,15 +342,17 @@ class Desk:
                 touched = True
                 for model, v in mt.items():
                     c = self.pricer.cost({model: v})
-                    tok = sum(v[:3])
+                    tok = _billed(v)
                     by_day[d]["cost"] += c
                     by_day[d]["tokens"] += tok
                     by_proj[r["project"]][0] += c
                     by_proj[r["project"]][1] += tok
                     m = by_model[model]
                     m[0] += c
-                    for i in range(4):
-                        m[1 + i] += v[i]
+                    m[1] += v[0]
+                    m[2] += v[1]
+                    m[3] += v[2] + (v[4] if len(v) > 4 else 0)
+                    m[4] += v[3]
                     by_tool[r["tool"]][0] += c
                     by_tool[r["tool"]][1] += tok
                     if not self.pricer.price(model):
@@ -282,6 +376,7 @@ class Desk:
             "total": {"cost": ser(sum(v["cost"] for v in by_day.values())),
                       "tokens": sum(v["tokens"] for v in by_day.values())},
             "unpriced": [m for m, _ in unpriced.most_common()],
+            "assumed": dict(getattr(self.src, "assumed", None) or {}),
             "range": [start, end]}
 
     # ------------------------------------------------------------ Timeline
@@ -386,7 +481,7 @@ class Desk:
                 text = self._note_text(n["path"])
                 if hit(n["title"], n["name"], p["name"], text):
                     i = (text or "").lower().find(words[0])
-                    snip = first_sentences(text[max(0, i - 60):i + 140], 200) if i >= 0 else ""
+                    snip = _snippet(text, i) if i >= 0 else ""
                     notes.append({"path": n["path"], "title": n["title"], "project": p["name"], "t": n["t"], "snippet": snip})
         notes.sort(key=lambda n: -n["t"])
         todos = [t for t in self.store.all() if hit(t.get("text"), t.get("project"))]
@@ -397,8 +492,8 @@ class Desk:
         """Finished agent sessions of the last day become done to-dos (once each). Returns how many were added."""
         if not self.auto_done:
             return 0
-        now_ms = now_ms or int(time.time() * 1000)
-        rows, live = self._rows(ttl=0)
+        now_ms = now_ms or int(now() * 1000)
+        rows, live = self._rows(ttl=5)
         added = 0
         for r in rows:
             end = r.get("end") or 0

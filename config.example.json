@@ -1,8 +1,16 @@
 {
-  "roots": ["~/code", "~/work"],
-  "containers": ["experiments"],
+  "roots": [
+    "~/code",
+    "~/work"
+  ],
+  "containers": [
+    "experiments"
+  ],
   "notesDir": "md-files",
   "autoDoneTodos": true,
-  "ignore": ["/node_modules/"],
-  "port": 7788
+  "ignore": [
+    "/node_modules/"
+  ],
+  "port": 7788,
+  "agyModel": ""
 }

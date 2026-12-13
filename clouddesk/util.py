@@ -6,14 +6,32 @@ import time
 DAY_MS = 86400 * 1000
 
 
+_ISO = re.compile(r"(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d):(\d\d)(?:[.,](\d+))?\s*(Z|z|[+-]\d\d:?\d\d)?")
+
+
 def iso_to_ms(s):
-    """'2026-01-02T03:04:05.678Z' (UTC) -> epoch milliseconds, or None."""
+    """An ISO-8601 time -> epoch milliseconds, or None.
+
+    Accepts 'Z', '+08:00' / '-0500' offsets (no offset means UTC), any number of fraction digits,
+    and plain epoch numbers in seconds or milliseconds, so a log-format change degrades gracefully."""
+    if isinstance(s, (int, float)) and not isinstance(s, bool):
+        return int(s if s > 1e11 else s * 1000) if s > 0 else None
     if not s or not isinstance(s, str):
         return None
-    try:
-        return calendar.timegm(time.strptime(s[:19], "%Y-%m-%dT%H:%M:%S")) * 1000
-    except ValueError:
+    m = _ISO.match(s.strip())
+    if not m:
         return None
+    y, mo, d, h, mi, sec, frac, tz = m.groups()
+    try:
+        t = calendar.timegm((int(y), int(mo), int(d), int(h), int(mi), int(sec), 0, 0, 0))
+    except (ValueError, OverflowError):
+        return None
+    ms = t * 1000 + (int((frac + "00")[:3]) if frac else 0)
+    if tz and tz not in "Zz":
+        sign = -1 if tz[0] == "-" else 1
+        hh, mm = int(tz[1:3]), int(tz[-2:])
+        ms -= sign * (hh * 60 + mm) * 60000
+    return ms
 
 
 def day_of(ms):
@@ -33,7 +51,20 @@ def day_start(day):
 
 
 def today():
-    return time.strftime("%Y-%m-%d")
+    return time.strftime("%Y-%m-%d", time.localtime(now()))
+
+
+_clock_offset = 0.0
+
+
+def now():
+    """Seconds since the epoch. Demo screenshots can shift it (CLOUD_DESK_DEMO_NOW); real mode never does."""
+    return time.time() + _clock_offset
+
+
+def set_clock(epoch_s):
+    global _clock_offset
+    _clock_offset = float(epoch_s) - time.time() if epoch_s else 0.0
 
 
 def shift_day(day, n):
@@ -71,7 +102,8 @@ def is_human_turn(d):
     origin = d.get("origin")
     if isinstance(origin, dict):
         return origin.get("kind") == "human"
-    content = (d.get("message") or {}).get("content")
+    msg = d.get("message")
+    content = msg.get("content") if isinstance(msg, dict) else None
     if isinstance(content, list) and any(isinstance(x, dict) and x.get("type") == "tool_result" for x in content):
         return False
     t = text_of(content).strip()

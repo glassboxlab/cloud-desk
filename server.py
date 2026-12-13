@@ -24,7 +24,7 @@ from clouddesk.config import HERE, Config, Pricer, load_prices
 from clouddesk.desk import Desk, LocalSource
 from clouddesk.demo import DemoSource
 from clouddesk.store import TodoError, TodoStore
-from clouddesk.util import today
+from clouddesk.util import set_clock, today
 
 INDEX = os.path.join(HERE, "index.html")
 ALLOWED_HOST = re.compile(r"^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$")
@@ -86,8 +86,11 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_BODY:
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise TodoError("bad Content-Length")
+        if n < 0 or n > MAX_BODY:
             raise TodoError("body too large")
         try:
             d = json.loads(self.rfile.read(n) or b"{}")
@@ -159,6 +162,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._err(404, "not found")
         except TodoError as e:
             self._err(400, str(e))
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as e:
+            print("cloud-desk: POST %s failed: %r" % (path, e), file=sys.stderr)
+            self._err(500, "internal error")
 
     def do_DELETE(self):
         if not self._guard(write=True):
@@ -180,6 +188,9 @@ def build_desk(demo=False, cfg=None):
     cfg = cfg or Config()
     pricer = Pricer(load_prices())
     if demo:
+        at = os.environ.get("CLOUD_DESK_DEMO_NOW", "")      # pin the demo clock, e.g. for repeatable screenshots
+        if at:
+            set_clock(float(at) if at.replace(".", "", 1).isdigit() else time.mktime(time.strptime(at, "%Y-%m-%dT%H:%M")))
         src = DemoSource()
         return Desk(src, TodoStore(seed=src.todo_seed), pricer, auto_done=False), cfg
     store = TodoStore(os.path.join(cfg.data_dir, "todos.json"))
@@ -187,9 +198,11 @@ def build_desk(demo=False, cfg=None):
 
 
 def _background(desk):
-    """Warm the scan once, then turn finished agent sessions into done to-dos every minute."""
+    """Warm the scan at start (the first full read of big log folders takes a few seconds), then keep
+    it fresh and turn finished agent sessions into done to-dos every minute."""
     while True:
         try:
+            desk.refresh()
             desk.sync_done()
         except Exception as e:
             print("cloud-desk: sync failed: %r" % (e,), file=sys.stderr)

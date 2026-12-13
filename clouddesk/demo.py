@@ -4,7 +4,7 @@ Everything is generated from a fixed seed relative to the current time, so the d
 import random
 import time
 
-from .util import bucket_of, day_of
+from .util import bucket_of, day_of, now as clock
 
 PROJECTS = {
     "api-gateway": ["Add per-tenant rate limits", "Fix 502s on websocket upgrade", "Move auth checks into middleware",
@@ -61,7 +61,7 @@ class DemoSource:
     demo = True
 
     def __init__(self, seed=7, now=None):
-        self.now_ms = int((now or time.time()) * 1000)
+        self.now_ms = int((now or clock()) * 1000)
         rnd = random.Random(seed)
         self.rows, self._live, self._steps = self._sessions(rnd)
         self._commits = self._make_commits(rnd)
@@ -105,7 +105,10 @@ class DemoSource:
         model = rnd.choice(TOOL_MODELS[tool])
         tok = [rnd.randint(2, 9) * 1000 * prompts, rnd.randint(1, 5) * 1500 * prompts,
                rnd.randint(8, 30) * 1000 * prompts, rnd.randint(80, 500) * 1000 * prompts]
-        if tool != "claude":
+        tok.append(0)                       # Claude Code writes most of its cache with the 1-hour lifetime
+        if tool == "claude":
+            tok[2], tok[4] = tok[2] // 4, tok[2] - tok[2] // 4
+        else:
             tok[2] = 0
         start, end = int(start), int(end)
         buckets = {}
