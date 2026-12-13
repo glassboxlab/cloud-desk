@@ -158,6 +158,18 @@ class DemoSource:
                                         "Fix review comments on " + r["title"].lower()]),
                             "added": rnd.randint(4, 240), "removed": rnd.randint(0, 90)})
         out.sort(key=lambda c: c["t"])
+        # Several sessions can share a title, so the same subject would show up
+        # twice in a row on a card. Reword repeats without drawing more random
+        # numbers, so the rest of the demo data stays the same.
+        rewrites = ["Tidy up {}", "Docs for {}", "Address feedback on {}", "Follow-up to {}"]
+        seen = {}
+        for c in reversed(out):
+            key = (c["project"], c["subject"])
+            n = seen.get(key, 0)
+            seen[key] = n + 1
+            if n:
+                base = c["subject"]
+                c["subject"] = rewrites[(n - 1) % len(rewrites)].format(base[:1].lower() + base[1:])
         return out
 
     def _make_notes(self, rnd):
