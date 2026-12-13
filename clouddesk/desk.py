@@ -310,7 +310,9 @@ class Desk:
     def project(self, name):
         rows, live = self._rows()
         ss = sorted((r for r in rows if r["project"] == name), key=lambda r: -(r["end"] or 0))
-        return {"name": name, "sessions": [self._light(r, live.get(r["id"])) for r in ss]}
+        notes = self.src.notes(ss[0]["root"])[:12] if ss else []
+        return {"name": name, "sessions": [self._light(r, live.get(r["id"])) for r in ss],
+                "notes": [{"path": n["path"], "name": n["name"], "title": n["title"], "t": n["t"]} for n in notes]}
 
     def session(self, sid):
         rows, live = self._rows()

@@ -534,6 +534,67 @@ class Http(unittest.TestCase):
         self.assertEqual(self.req("GET", "/api/note?path=/etc/passwd")[0], 404)
 
 
+class DemoLive(unittest.TestCase):
+    def test_running_sessions_say_what_they_wait_for(self):
+        src = DemoSource()
+        desk = Desk(src, TodoStore(seed=src.todo_seed), Pricer(load_prices()), auto_done=False)
+        live = desk.live()["sessions"]
+        by = {}
+        for s in live:
+            by.setdefault(s["live"]["status"], []).append(s)
+        self.assertEqual(sorted(by), ["needs-you", "working", "your-turn"])
+        self.assertEqual([s["live"]["status"] for s in live][:2], ["needs-you", "your-turn"])   # waiting ones first
+        self.assertIn("needs approval", by["needs-you"][0]["now"]["tool"]["label"])
+        self.assertTrue(by["your-turn"][0]["now"]["reply"]["question"].endswith("?"))
+        self.assertTrue(all(s["now"]["plan"]["done"] < s["now"]["plan"]["total"] for s in by["working"]))
+        self.assertEqual(len({s["title"] for s in live}), len(live))          # no card repeats another
+        self.assertEqual({s["tool"] for s in live}, {"claude", "codex", "agy"})
+        # the step list of a running session ends on the step the Live page shows
+        s = by["needs-you"][0]
+        self.assertEqual(desk.session(s["id"])["steps"]["steps"][-1]["label"], s["now"]["tool"]["label"])
+
+    def test_project_lists_its_notes(self):
+        src = DemoSource()
+        desk = Desk(src, TodoStore(), Pricer(load_prices()), auto_done=False)
+        p = desk.project("api-gateway")
+        self.assertTrue(p["sessions"] and p["notes"])
+        self.assertEqual([n["t"] for n in p["notes"]], sorted((n["t"] for n in p["notes"]), reverse=True))
+        self.assertIsNotNone(desk.note(p["notes"][0]["path"]))
+        self.assertEqual(desk.project("no-such-project"), {"name": "no-such-project", "sessions": [], "notes": []})
+
+
+class Startup(unittest.TestCase):
+    def test_default_port_steps_up_when_taken_but_a_chosen_port_does_not(self):
+        import io
+        import socket
+        import server
+        from unittest import mock
+        busy = socket.socket()
+        busy.bind(("127.0.0.1", 0))
+        busy.listen(1)
+        port = busy.getsockname()[1]
+        opened, real = [], server.make_server
+
+        def one_shot(desk, p):
+            srv = real(desk, p)
+            srv.serve_forever = lambda: None          # start, print the address, stop
+            return srv
+        try:
+            with mock.patch.object(server, "make_server", one_shot), \
+                    mock.patch.object(server.webbrowser, "open", opened.append), \
+                    mock.patch.dict(os.environ, {"CLOUD_DESK_PORT": str(port)}), \
+                    mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                os.environ.pop("CLOUD_DESK_NO_OPEN", None)
+                server.main(["--demo", "--no-open"])
+                self.assertNotIn(":%d/" % port, out.getvalue())
+                self.assertIn("http://127.0.0.1:", out.getvalue())
+                with self.assertRaises(SystemExit):
+                    server.main(["--demo", "--no-open", "--port", str(port)])
+            self.assertEqual(opened, [])                # --no-open never opens a browser
+        finally:
+            busy.close()
+
+
 class DemoClock(unittest.TestCase):
     def test_demo_can_run_at_a_pinned_time(self):
         from clouddesk import util

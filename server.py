@@ -3,7 +3,7 @@
 
     python3 server.py            # read this machine's Claude Code / Codex / Antigravity sessions
     python3 server.py --demo     # made-up data, for a first look or screenshots
-    python3 server.py --port 8000 --open
+    python3 server.py --port 8000 --no-open
 
 Binds 127.0.0.1 only, and answers only requests addressed to localhost / 127.0.0.1.
 Reads ~/.claude, ~/.codex and ~/.gemini read-only; its own state lives in ./data/.
@@ -213,21 +213,29 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Cloud Desk: a local dashboard for your coding agents.")
     ap.add_argument("--demo", action="store_true", help="serve made-up data instead of reading this machine")
     ap.add_argument("--port", type=int, default=None, help="port (default 7788, or CLOUD_DESK_PORT)")
-    ap.add_argument("--open", action="store_true", help="open the page in your browser")
+    ap.add_argument("--no-open", action="store_true", help="do not open the page in your browser")
+    ap.add_argument("--open", action="store_true", help=argparse.SUPPRESS)      # the default since 0.3
     ap.add_argument("--version", action="version", version="cloud-desk " + __version__)
     a = ap.parse_args(argv)
     desk, cfg = build_desk(a.demo)
     port = a.port if a.port is not None else cfg.port
-    try:
-        srv = make_server(desk, port)
-    except OSError as e:
-        sys.exit("cloud-desk: cannot listen on 127.0.0.1:%d (%s). Try --port." % (port, e.strerror or e))
+    srv = None
+    # a port you asked for is used as given; the default port steps up if another program holds it
+    tries = [port] if a.port is not None or not port else range(port, port + 10)
+    for p in tries:
+        try:
+            srv = make_server(desk, p)
+            break
+        except OSError as e:
+            err = e
+    if srv is None:
+        sys.exit("cloud-desk: cannot listen on 127.0.0.1:%d (%s). Try --port." % (port, err.strerror or err))
     url = "http://127.0.0.1:%d/" % srv.server_address[1]
     mode = "demo data" if a.demo else "reading " + ", ".join(cfg.short(r) for r in cfg.roots)
     print("Cloud Desk %s on %s  (%s)  Ctrl+C to stop" % (__version__, url, mode), flush=True)
     if not a.demo:
         threading.Thread(target=_background, args=(desk,), daemon=True).start()
-    if a.open:
+    if not a.no_open and not os.environ.get("CLOUD_DESK_NO_OPEN"):
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     try:
         srv.serve_forever()

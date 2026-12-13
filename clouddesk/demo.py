@@ -1,8 +1,10 @@
 """Made-up projects, sessions, commits, notes and to-dos for `--demo` (screenshots never show real data).
 
 Everything is generated from a fixed seed relative to the current time, so the demo always looks recent."""
+import hashlib
 import random
 import time
+import uuid
 
 from .util import bucket_of, day_of, now as clock
 
@@ -56,6 +58,26 @@ NEXT = {
                      "Ask security to review the revocation endpoint", "Ship behind a feature flag"],
 }
 
+# The sessions that are running in the demo: one waiting on a permission, one waiting for a reply, three at work.
+LIVE = [
+    {"project": "auth-service", "tool": "claude", "status": "needs-you", "ago": 2, "steps": 6,
+     "title": "Session revocation endpoint", "ask": "Add the revoked_sessions table and wire up the endpoint",
+     "step": "Bash: make migrate (needs approval)"},
+    {"project": "web-dashboard", "tool": "claude", "status": "your-turn", "ago": 6, "steps": 22,
+     "title": "Virtualize the orders table", "ask": "Make the orders table stay smooth with 10k rows",
+     "reply": "All 128 tests pass and the table now renders 10k rows without jank.",
+     "question": "Should I open the pull request?"},
+    {"project": "api-gateway", "tool": "claude", "status": "working", "ago": 1, "steps": 14,
+     "title": "Add per-tenant rate limits", "ask": "Run the tests again and fix what fails",
+     "step": "Running pytest tests/test_limits.py -x", "plan": (3, 5, "Fix the burst-window test")},
+    {"project": "ml-pipeline", "tool": "codex", "status": "working", "ago": 3, "steps": 9,
+     "title": "Retrain ranking model on new labels", "ask": "Retrain on the new labels and compare AUC with last week",
+     "step": "Running python train.py --labels v2", "plan": (2, 4, "Train on the new label set")},
+    {"project": "docs-site", "tool": "agy", "status": "working", "ago": 1, "steps": 4,
+     "title": "Quickstart rewrite", "ask": "Rewrite the quickstart so it fits on one screen",
+     "step": "Editing docs/quickstart.md", "plan": (1, 3, "Draft the new install section")},
+]
+
 
 class DemoSource:
     demo = True
@@ -63,6 +85,7 @@ class DemoSource:
     def __init__(self, seed=7, now=None):
         self.now_ms = int((now or clock()) * 1000)
         rnd = random.Random(seed)
+        self._now = {}
         self.rows, self._live, self._steps = self._sessions(rnd)
         self._commits = self._make_commits(rnd)
         self._notes = self._make_notes(rnd)
@@ -87,14 +110,15 @@ class DemoSource:
                 rows.append(self._row(rnd, n, proj, tool, start, start + dur))
                 n += 1
         live = {}
-        for i, (proj, tool, status, ago) in enumerate([("api-gateway", "claude", "working", 1),
-                                                       ("ml-pipeline", "codex", "working", 3),
-                                                       ("web-dashboard", "claude", "your-turn", 6),
-                                                       ("auth-service", "claude", "needs-you", 2)]):
+        for i, sc in enumerate(LIVE):
             start = now - rnd.randint(25, 70) * 60000
-            r = self._row(rnd, 900 + i, proj, tool, start, now - ago * 60000)
+            r = self._row(rnd, 900 + i, sc["project"], sc["tool"], start, now - sc["ago"] * 60000)
+            r["title"] = sc["title"]
+            r["asks"][0]["text"] = r["first"] = sc["title"] + "."
+            r["asks"][-1]["text"] = r["last"] = sc["ask"]
             rows.append(r)
-            live[r["id"]] = {"status": status, "since": start}
+            live[r["id"]] = {"status": sc["status"], "since": start}
+            self._now[r["id"]] = sc
         for r in rows:
             steps[r["id"]] = self._make_steps(rnd, r)
         return rows, live, steps
@@ -123,7 +147,8 @@ class DemoSource:
         days = sorted(buckets) or [day_of(start)]
         share = {d: max(1, prompts * len(buckets.get(d, ())) // max(1, sum(len(b) for b in buckets.values())))
                  for d in days}
-        return {"id": "demo-%04d" % n, "tool": tool, "file": "", "cwd": "~/code/" + proj, "project": proj,
+        sid = str(uuid.UUID(hashlib.md5(b"cloud-desk-demo-%d" % n).hexdigest()))    # looks like a real session id
+        return {"id": sid, "tool": tool, "file": "", "cwd": "~/code/" + proj, "project": proj,
                 "root": "~/code/" + proj, "start": start, "end": end, "prompts": sum(share.values()),
                 "turns": prompts * rnd.randint(3, 9), "title": title, "first": asks[0]["text"], "last": asks[-1]["text"],
                 "models": {model: prompts * 4},
@@ -146,6 +171,16 @@ class DemoSource:
                         "text": rnd.choice(["Done. All tests pass.", "I changed two files and added a test.",
                                             "The fix is in; the flaky test was a race in the fixture.",
                                             "Here is the plan before I edit anything."])})
+        sc = self._now.get(r["id"])
+        if sc:                              # a running session ends where the Live page says it is
+            last = max(i for i, st in enumerate(out) if st["k"] == "ask")
+            out, t = out[:last + 1], r["end"]
+            for lab in ("Reading " + rnd.choice(FILES), "Editing " + rnd.choice(FILES)):
+                out.append({"k": "tool", "t": t - 60000, "name": lab.split()[0], "label": lab})
+            if sc.get("step"):
+                out.append({"k": "tool", "t": t, "name": sc["step"].split()[0], "label": sc["step"]})
+            if sc.get("reply"):
+                out.append({"k": "say", "t": t, "text": (sc["reply"] + " " + sc.get("question", "")).strip()})
         return {"steps": out, "total": len(out)}
 
     def _make_commits(self, rnd):
@@ -221,17 +256,18 @@ class DemoSource:
         return dict(self._live)
 
     def now(self, row):
-        status = self._live.get(row["id"], {}).get("status")
-        ask = {"t": row["asks"][-1]["t"], "text": row["asks"][-1]["text"]}
-        if status == "working":
-            return {"ask": ask, "steps": 14, "tool": {"t": row["end"], "label": "Running pytest tests/ -x"},
-                    "recent": ["Editing the module", "Editing its tests", "Running pytest tests/ -x"],
-                    "plan": {"done": 3, "total": 5, "current": "Running the test suite"}}
-        if status == "needs-you":
-            return {"ask": ask, "steps": 6, "tool": {"t": row["end"], "label": "Bash: make migrate (needs approval)"},
-                    "recent": ["Editing migrations/0042_add_table.sql", "Running make migrate-dry-run"]}
-        return {"ask": ask, "steps": 22, "reply": {"t": row["end"], "lead": "All 128 tests pass and the table now renders "
-                "10k rows without jank.", "question": "Should I open the pull request?"}}
+        sc = self._now.get(row["id"])
+        if not sc:
+            return {}
+        out = {"ask": {"t": row["asks"][-1]["t"], "text": sc["ask"]}, "steps": sc["steps"]}
+        if sc.get("step"):
+            out["tool"] = {"t": row["end"], "label": sc["step"]}
+        if sc.get("plan"):
+            done, total, current = sc["plan"]
+            out["plan"] = {"done": done, "total": total, "current": current}
+        if sc.get("reply"):
+            out["reply"] = {"t": row["end"], "lead": sc["reply"], "question": sc.get("question", "")}
+        return out
 
     def steps(self, row):
         return self._steps.get(row["id"], {"steps": [], "total": 0})

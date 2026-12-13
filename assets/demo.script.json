@@ -1,0 +1,130 @@
+{
+  "name": "cloud-desk",
+  "preset": "landscape",
+  "colorScheme": "dark",
+  "fps": 12,
+  "gifMaxMB": 8,
+  "steps": [
+    {
+      "action": "goto",
+      "url": "http://127.0.0.1:7791/#home",
+      "delay": 900
+    },
+    {
+      "action": "waitFor",
+      "selector": ".acard"
+    },
+    {
+      "action": "caption",
+      "text": "Cloud Desk: one local page for every coding agent you run"
+    },
+    {
+      "action": "wait",
+      "ms": 1700
+    },
+    {
+      "action": "caption",
+      "text": "It opens on what needs you: 2 agents are waiting"
+    },
+    {
+      "action": "spotlight",
+      "selector": "#attn .stack",
+      "ms": 2000
+    },
+    {
+      "action": "clearSpotlight"
+    },
+    {
+      "action": "caption",
+      "text": "Open one to see what it wants to run and every step it took"
+    },
+    {
+      "action": "click",
+      "selector": ".acard.st-needs-you .title",
+      "ms": 300
+    },
+    {
+      "action": "waitFor",
+      "selector": "#modal.on"
+    },
+    {
+      "action": "wait",
+      "ms": 2600
+    },
+    {
+      "action": "press",
+      "key": "Escape",
+      "ms": 400
+    },
+    {
+      "action": "caption",
+      "text": "Claude Code, Codex and Antigravity side by side, with live progress"
+    },
+    {
+      "action": "spotlight",
+      "selector": "#attn .panel.list",
+      "ms": 2300
+    },
+    {
+      "action": "clearSpotlight"
+    },
+    {
+      "action": "caption",
+      "text": "Each project shows where you left off and the next steps"
+    },
+    {
+      "action": "scroll",
+      "selector": "#projects",
+      "ms": 2300
+    },
+    {
+      "action": "caption",
+      "text": "Notes, commits and every session of a project"
+    },
+    {
+      "action": "click",
+      "selector": ".card[data-project=\"api-gateway\"] .name",
+      "ms": 300
+    },
+    {
+      "action": "waitFor",
+      "selector": "#modal.on"
+    },
+    {
+      "action": "wait",
+      "ms": 2300
+    },
+    {
+      "action": "press",
+      "key": "Escape",
+      "ms": 300
+    },
+    {
+      "action": "caption",
+      "text": "The week: agent time per day and where it went"
+    },
+    {
+      "action": "click",
+      "selector": "#nav a[data-v=\"timeline\"]",
+      "ms": 2400
+    },
+    {
+      "action": "caption",
+      "text": "And what it cost, by project and model"
+    },
+    {
+      "action": "click",
+      "selector": "#nav a[data-v=\"usage\"]",
+      "ms": 2400
+    },
+    {
+      "action": "caption",
+      "text": "100% local, read-only, zero dependencies  ·  github.com/glassboxlab/cloud-desk"
+    },
+    {
+      "action": "click",
+      "selector": "#nav a[data-v=\"home\"]",
+      "ms": 2800
+    }
+  ]
+}

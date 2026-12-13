@@ -1,6 +1,6 @@
 # Cloud Desk
 
-**One local page for every coding agent you run.** Claude Code in four terminals, Codex on two repos, an Antigravity window: Cloud Desk shows which projects they touched, which ones are running now and what each is doing, what got committed, what the handoff notes say to do next, and what it all cost.
+**One local page for every coding agent you run.** Claude Code in four terminals, Codex on two repos, an Antigravity window: Cloud Desk opens on the agents that are waiting for you, then shows what the others are doing, where you left each project and what to do next, what got committed, and what it all cost.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-38bdf8.svg)](server.py)
@@ -9,7 +9,7 @@
 
 > **100% local · read-only · Python standard library only · one HTML file**
 
-<p align="center"><img src="assets/screenshot-projects.png" alt="Cloud Desk projects view (demo data): one card per project with agent sessions, spend, git state and the latest handoff note's next steps" width="900"></p>
+<p align="center"><img src="assets/demo.gif" alt="Cloud Desk in 26 seconds (demo data): the home page with two agents waiting, a session's step list, three agents working, project cards with next steps, the week timeline and the cost page" width="900"><br><sub>Demo data, recorded with <a href="https://github.com/glassboxlab/demo-director">demo-director</a> from <a href="assets/demo.script.json"><code>assets/demo.script.json</code></a></sub></p>
 
 ## Why
 
@@ -39,38 +39,52 @@ npx @glassboxlab/cloud-desk
 
 (The npm package runs the same Python server and keeps its to-dos and `config.json` in `~/.cloud-desk`.)
 
-Then open <http://127.0.0.1:7788>. No install step, no `pip`, no build. Python 3.9 or newer. If no agent session is found yet, the page shows which folders it read and how to point it at yours.
+The page opens in your browser at <http://127.0.0.1:7788>. No install step, no `pip`, no build. Python 3.9 or newer. If no agent session is found yet, the page shows which folders it read and how to point it at yours.
 
-Options: `--port 8000`, `--open` (open the browser). Your projects are found under `~/code` by default; see [Configuration](#configuration).
+Options: `--port 8000`, `--no-open` (do not open the browser). If port 7788 is taken, the next free one is used and printed. Your projects are found under `~/code` by default; see [Configuration](#configuration).
+
+### Reading the page
+
+<p align="center"><img src="assets/screenshot-home.png" alt="Cloud Desk home page (demo data): a headline saying two agents are waiting, the two waiting sessions with what each one asks, three working sessions with progress, today's to-dos and project cards with next steps" width="900"></p>
+
+Every running session has one of three states, and the page is sorted by them:
+
+| State | Meaning |
+| :--- | :--- |
+| **Needs you** | Stopped on a permission prompt. It cannot continue until you approve or deny; the card shows the command it wants to run. |
+| **Your turn** | Finished its turn and is waiting for your reply; the card shows what it said and the question it asked. |
+| **Working** | Running a task right now; the row shows the current step and plan progress. |
+
+The browser tab shows the number waiting, as in `(2) Cloud Desk`. Click the bell and you also get a desktop notification the moment an agent starts waiting. Click any session for its step list and a **Copy resume command** button (`claude --resume <id>` or `codex resume <id>` in the right folder).
 
 ## Features
 
 | Page | What it shows |
 | :--- | :--- |
-| **Projects** | One card per project folder: sessions per tool (Claude Code, Codex, Antigravity), last active, prompts, estimated spend, a 14-day activity sparkline, git branch, uncommitted files and last commits, and the newest handoff note in `md-files/` with its **next steps**. Click through to every session of the project. |
-| **Live** | Sessions running now, sorted by who needs you: *needs you* (waiting on a permission), *your turn* (finished, waiting for your reply, with the question it asked), *working* (current tool step and plan progress). Refreshes every 5 s. |
+| **Home** | A one-line answer to "does anything need me?", the sessions waiting for you with what each asks, the sessions at work with their current step, today's agent time, commits and spend, today's to-dos, and one card per project: latest session, the **next steps** from its newest handoff note (or its latest commits), a 14-day activity sparkline, sessions, spend, branch and uncommitted files. Filter by name, sort by recent, spend or name. Click a card for the project's notes, commits and every session. |
+| **Live** | Every running session as a card: what you asked, the current step, plan progress, what it said and what it asks. Checked every 5 s, on every page. |
 | **To-dos** | A plain list with Today / This week / Later, project labels and due dates. Add, edit in place, move, check off. Agent sessions that finished in the last day are added to **Done** by themselves, once each. |
 | **Timeline** | A weekly summary (agent time per day, where the time went, what got finished) and a day view: an hour strip by project and one feed of sessions, commits, notes and done to-dos. |
 | **Usage** | Tokens and estimated cost by day, project, model and tool, for 7 / 30 / 90 days. |
 | **Search** | One box over session titles and prompts, handoff notes and to-dos. Press `/` to focus it, arrow keys and Enter to open a result. |
 
-Plus a session panel with the full step list of a Claude Code session (asks, replies, tool calls, failed steps), dark and light themes, a layout that works on a phone, and a `--demo` mode for screenshots.
+Plus a session panel with the full step list of a Claude Code session (asks, replies, tool calls, failed steps), a help panel (`?`) that explains the page, dark and light themes, a layout that works on a phone, and a `--demo` mode for screenshots.
 
 ### Keyboard
 
 | Key | Does |
 | :--- | :--- |
-| `1` – `5` | Projects, Live, To-dos, Timeline, Usage |
+| `1` – `5` | Home, Live, To-dos, Timeline, Usage |
 | `/` | Search (`↑` `↓` `Enter` to pick a result) |
 | `←` `→` | Previous / next day on the Timeline |
 | `n` | New to-do |
 | `r` | Refresh |
 | `t` | Light / dark theme |
 | `Esc` | Close the panel or search |
-| `?` | Show these shortcuts |
+| `?` | Help and these shortcuts |
 
 <p align="center">
-  <img src="assets/screenshot-live.png" alt="Live view (demo data): running agents with status, current step, plan progress and the question each one asked" width="440">
+  <img src="assets/screenshot-live.png" alt="Live view (demo data, dark theme): five running agents with status, what was asked, current step, plan progress and the question one of them asks" width="440">
   <img src="assets/screenshot-timeline.png" alt="Timeline view (demo data): week summary and a day feed of sessions, commits and notes" width="440">
 </p>
 <p align="center"><img src="assets/screenshot-usage.png" alt="Usage view (demo data, dark theme): estimated cost per day, by project and by model" width="720"></p>
@@ -95,7 +109,7 @@ What is counted:
 
 ## Privacy
 
-- **Everything stays on your machine.** No network calls, no telemetry, no API keys, no LLM calls.
+- **Everything stays on your machine.** No network calls, no telemetry, no API keys, no LLM calls. Desktop notifications are off until you click the bell, and are raised by your own browser.
 - **Read-only** on `~/.claude`, `~/.codex`, `~/.gemini` and your project folders (it runs `git log` / `git status`, never a git command that writes).
 - Its own state (to-dos, a scan cache) lives in `./data/`, which is git-ignored.
 - The server binds `127.0.0.1` only and refuses requests whose `Host` header is not `localhost` / `127.0.0.1` (blocks DNS-rebinding pages). Writes also require a JSON body and a same-origin `Origin`, so another website cannot change your to-dos.
@@ -117,7 +131,7 @@ Defaults work for most setups. Override with environment variables or `data/conf
 | Ignore sessions whose folder contains | `ignore` | none |
 | Model for Antigravity turns that name none | `agyModel` | the model in Antigravity's settings |
 
-A session belongs to the first-level folder under a root it ran in: `~/code/api-gateway/src` is project `api-gateway` (with nested roots, the deepest one wins). Sessions in the home folder go to `home`, in temp folders to `scratch`, which is hidden on the Projects tab until you tick "show hidden" (its sessions still count in Usage and Timeline).
+A session belongs to the first-level folder under a root it ran in: `~/code/api-gateway/src` is project `api-gateway` (with nested roots, the deepest one wins). Sessions in the home folder go to `home`, in temp folders to `scratch`, which is hidden on the Home page until you tick "show quiet" (its sessions still count in Usage and Timeline).
 
 ## How it works
 
@@ -139,9 +153,9 @@ Transcripts are parsed once; the scanner keeps each file's byte offset and parse
 python3 -m unittest discover -s tests
 ```
 
-The screenshots in `assets/` come from demo mode with a pinned clock: `CLOUD_DESK_DEMO_NOW=2026-12-12T16:20 python3 server.py --demo`.
+The screenshots and the GIF in `assets/` come from demo mode with a pinned clock: `CLOUD_DESK_DEMO_NOW=2026-12-12T16:20 python3 server.py --demo --no-open`.
 
-Fixture transcripts cover prompt counting, per-message usage de-duplication, subagent and copied-history accounting, cache-write lifetimes, Codex cumulative token counters, Antigravity model fill-in, incremental parsing (resuming at every cut point of a transcript gives the same result as a full read), odd and malformed log lines, project grouping, cost, notes, the to-do API and the Host/Origin checks.
+Fixture transcripts cover prompt counting, per-message usage de-duplication, subagent and copied-history accounting, cache-write lifetimes, Codex cumulative token counters, Antigravity model fill-in, incremental parsing (resuming at every cut point of a transcript gives the same result as a full read), odd and malformed log lines, project grouping, cost, notes, the to-do API, the Host/Origin checks, the demo's running sessions and the port fallback at startup.
 
 ## License
 
