@@ -30,6 +30,15 @@ python3 server.py --demo     # 演示数据，不读取你电脑上的任何内�
 python3 server.py            # 读取你自己的 Claude Code / Codex / Antigravity 会话
 ```
 
+装了 Node 的话也可以不克隆仓库：
+
+```bash
+npx @glassboxlab/cloud-desk --demo
+npx @glassboxlab/cloud-desk
+```
+
+（npm 包运行的是同一个 Python 服务，待办和 `config.json` 存在 `~/.cloud-desk`。）
+
 然后打开 <http://127.0.0.1:7788>。无需安装、无需 `pip`、无需构建，Python 3.9 及以上即可。如果还没有找到任何 Agent 会话，页面会列出它读取了哪些目录，并说明如何指向你自己的项目目录。
 
 可选参数：`--port 8000`、`--open`（自动打开浏览器）。默认在 `~/code` 下识别项目，见下文“配置”。

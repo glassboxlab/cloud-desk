@@ -30,6 +30,15 @@ python3 server.py --demo     # made-up projects and sessions, nothing read from 
 python3 server.py            # your own Claude Code / Codex / Antigravity sessions
 ```
 
+Or, with Node installed, skip the clone:
+
+```bash
+npx @glassboxlab/cloud-desk --demo
+npx @glassboxlab/cloud-desk
+```
+
+(The npm package runs the same Python server and keeps its to-dos and `config.json` in `~/.cloud-desk`.)
+
 Then open <http://127.0.0.1:7788>. No install step, no `pip`, no build. Python 3.9 or newer. If no agent session is found yet, the page shows which folders it read and how to point it at yours.
 
 Options: `--port 8000`, `--open` (open the browser). Your projects are found under `~/code` by default; see [Configuration](#configuration).
