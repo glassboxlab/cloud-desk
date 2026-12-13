@@ -1,0 +1,31 @@
+{
+  "name": "@glassboxlab/cloud-desk",
+  "version": "0.2.0",
+  "description": "One local page for every coding agent you run: Claude Code, Codex and Antigravity sessions per project, what's running now, to-dos, a daily timeline and estimated cost. Read-only, 100% local.",
+  "bin": {
+    "cloud-desk": "bin/cloud-desk.js"
+  },
+  "files": [
+    "bin/",
+    "clouddesk/*.py",
+    "server.py",
+    "index.html",
+    "prices.json",
+    "config.example.json",
+    "README_CN.md"
+  ],
+  "engines": {
+    "node": ">=16"
+  },
+  "keywords": ["claude-code", "codex", "antigravity", "coding-agents", "dashboard", "local-first", "ai-agents"],
+  "homepage": "https://github.com/glassboxlab/cloud-desk#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/glassboxlab/cloud-desk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/glassboxlab/cloud-desk/issues"
+  },
+  "license": "MIT",
+  "author": "GlassBox Lab"
+}
