@@ -26,6 +26,8 @@ DEFAULTS = {
     "autoDoneTodos": True,
     # sessions whose working folder contains one of these strings are ignored
     "ignore": [],
+    # model to price Antigravity turns whose log names no model ("" = the model chosen in Antigravity's settings)
+    "agyModel": "",
     "port": 7788,
 }
 
@@ -54,31 +56,35 @@ class Config:
         self.notes_dir = raw["notesDir"] or "md-files"
         self.auto_done = bool(raw["autoDoneTodos"])
         self.ignore = [s for s in raw["ignore"] or [] if s]
+        self.agy_model = str(raw["agyModel"] or "")
         self.port = int(raw["port"])
         self.claude_dir = _expand(env.get("CLOUD_DESK_CLAUDE") or "~/.claude")
         self.codex_dir = _expand(env.get("CLOUD_DESK_CODEX") or "~/.codex")
         self.gemini_dir = _expand(env.get("CLOUD_DESK_GEMINI") or "~/.gemini")
         self.home = HOME
 
+    TEMP_DIRS = ("/tmp", "/private/tmp", "/var/folders", "/private/var/folders")
+
     def project_of(self, cwd):
         """Group a working folder into (project name, project root).
 
         A folder under a root becomes the root's first-level child ("~/code/api/src" -> "api"),
-        or second-level child for container folders. The home folder is "home", temp folders "scratch"."""
-        if not cwd:
+        or second-level child for container folders; when roots nest, the deepest root wins.
+        The home folder is "home", temp folders "scratch"."""
+        if not cwd or not isinstance(cwd, str):
             return "unknown", ""
         cwd = cwd.rstrip(os.sep) or os.sep
-        for root in self.roots:
-            if cwd.startswith(root + os.sep):
-                parts = cwd[len(root) + 1:].split(os.sep)
+        for root in sorted(self.roots, key=len, reverse=True):
+            if cwd.startswith(root + os.sep) or (root == os.sep and cwd != os.sep):
+                parts = cwd[len(root.rstrip(os.sep)) + 1:].split(os.sep)
                 if parts[0] in self.containers and len(parts) > 1:
                     return parts[1], os.path.join(root, parts[0], parts[1])
                 return parts[0], os.path.join(root, parts[0])
             if cwd == root:
-                return os.path.basename(root), root
+                return os.path.basename(root) or root, root
         if cwd == self.home:
             return "home", self.home
-        if cwd.startswith(("/tmp", "/private/tmp", "/var/folders", "/private/var/folders")):
+        if any(cwd == t or cwd.startswith(t + os.sep) for t in self.TEMP_DIRS):
             return "scratch", cwd
         return os.path.basename(cwd) or cwd, cwd
 
@@ -93,31 +99,56 @@ class Config:
 
 
 def load_prices(path=None):
-    """{model-id prefix: [input, output, cache write, cache read]} in $ per 1M tokens."""
+    """{model-id prefix: [input, output, cache write, cache read(, cache write 1h)]} in $ per 1M tokens.
+
+    Entries whose key starts with "_" and malformed rows are ignored, so a hand edit cannot crash the server."""
     path = path or os.path.join(HERE, "prices.json")
     try:
         with open(path) as fh:
-            return json.load(fh).get("models", {})
-    except (OSError, ValueError):
+            models = json.load(fh).get("models", {})
+    except (OSError, ValueError, AttributeError):
         return {}
+    out = {}
+    for k, v in models.items() if isinstance(models, dict) else ():
+        if (isinstance(k, str) and not k.startswith("_") and isinstance(v, list) and 4 <= len(v) <= 5
+                and all(isinstance(x, (int, float)) and not isinstance(x, bool) and x >= 0 for x in v)):
+            out[k] = [float(x) for x in v]
+    return out
+
+
+FAST_SUFFIX = "@fast"     # sources.FAST: turns run in fast mode
+FAST_MULTIPLIER = 2.0     # fast mode is billed at 2x the standard rates (Opus 5.5, Fable 5.2, Opus 5)
 
 
 class Pricer:
+    """Turns token counts into an estimated cost.
+
+    Token vectors are [input, output, cache write 5 min, cache read, cache write 1 h]. A price row has
+    four or five numbers; without a fifth, 1-hour cache writes cost 2x input (Anthropic's rule) when
+    the model bills cache writes at all."""
+
     def __init__(self, table):
         self.table = table
         self._memo = {}
 
     def price(self, model):
         if model not in self._memo:
+            name, mult = (model or ""), 1.0
+            if name.endswith(FAST_SUFFIX):
+                name, mult = name[:-len(FAST_SUFFIX)], FAST_MULTIPLIER
             # "anthropic/claude-opus-5.5" (a router's id) is priced like "claude-opus-5-5"
-            base = model.rsplit("/", 1)[-1]
+            base = name.rsplit("/", 1)[-1]
             names = (base, base.replace(".", "-"))
             best = max((k for k in self.table if any(n.startswith(k) for n in names)), key=len, default=None)
-            self._memo[model] = self.table.get(best) if best else None
+            p = self.table.get(best) if best else None
+            if p:
+                p = list(p) + ([p[0] * 2 if p[2] else 0.0] if len(p) == 4 else [])
+                p = [x * mult for x in p]
+            self._memo[model] = p
         return self._memo[model]
 
     def cost(self, model_tok):
-        """{model: [in, out, cache write, cache read]} -> dollars. Models without a price count as 0."""
+        """{model: token vector} -> dollars. Models without a price count as 0."""
         usd = 0.0
         for model, v in (model_tok or {}).items():
             p = self.price(model)

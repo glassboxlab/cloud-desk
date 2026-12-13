@@ -16,8 +16,11 @@ from clouddesk.config import Config, Pricer, load_prices          # noqa: E402
 from clouddesk.desk import Desk, LocalSource                       # noqa: E402
 from clouddesk.demo import DemoSource                              # noqa: E402
 from clouddesk.gitnotes import next_steps                          # noqa: E402
-from clouddesk.sources import scan_claude, scan_codex              # noqa: E402
+from clouddesk.sources import (Scanner, norm_model, scan_agy, scan_claude, scan_codex,  # noqa: E402
+                               scan_file)
+from clouddesk.util import iso_to_ms                               # noqa: E402
 from clouddesk.store import TodoError, TodoStore                   # noqa: E402
+from clouddesk.util import day_of                                  # noqa: E402
 from server import host_ok, make_server, origin_ok                 # noqa: E402
 
 FIX = os.path.join(ROOT, "tests", "fixtures")
@@ -36,8 +39,8 @@ def total_tok(row):
     out = {}
     for mt in row["dayModelTok"].values():
         for model, v in mt.items():
-            cur = out.setdefault(model, [0, 0, 0, 0])
-            for i in range(4):
+            cur = out.setdefault(model, [0] * len(v))
+            for i in range(len(v)):
                 cur[i] += v[i]
     return out
 
@@ -60,9 +63,15 @@ class ParseClaude(unittest.TestCase):
         self.assertFalse(self.row["auto"])
         self.assertEqual(self.row["tool"], "claude")
 
-    def test_usage_counted_once_per_message_and_no_sidechain(self):
+    def test_usage_counted_once_per_message_and_cache_lifetimes_split(self):
+        # msg_1 spans two lines (counted once); its cache write is 1000 tokens for 5 min + 4000 for 1 h
         self.assertEqual(self.row["turns"], 2)
-        self.assertEqual(total_tok(self.row), {"claude-opus-5-5": [1500, 500, 5000, 45000]})
+        self.assertEqual(total_tok(self.row)["claude-opus-5-5"], [1500, 500, 1000, 45000, 4000])
+
+    def test_sidechain_costs_but_is_not_a_turn(self):
+        # a subagent reply is billed, so its tokens count; it is not a turn or a model of the conversation
+        self.assertEqual(total_tok(self.row)["claude-haiku-4-5"], [999999, 999999, 0, 0, 0])
+        self.assertNotIn("claude-haiku-4-5", self.row["models"])
 
     def test_time_range(self):
         self.assertLess(self.row["start"], self.row["end"])
@@ -81,10 +90,208 @@ class ParseCodex(unittest.TestCase):
 
     def test_token_deltas(self):
         # cumulative totals become deltas; the repeated event adds nothing; cached input is billed as cache read
-        self.assertEqual(total_tok(self.row), {"gpt-5-codex": [7000, 1500, 0, 9000]})
+        self.assertEqual(total_tok(self.row), {"gpt-5-codex": [7000, 1500, 0, 9000, 0]})
 
     def test_not_working_after_task_complete(self):
         self.assertFalse(self.row["working"])
+
+
+def write_lines(path, lines, mode="w"):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, mode) as fh:
+        fh.write("".join((ln if isinstance(ln, str) else json.dumps(ln)) + "\n" for ln in lines))
+
+
+def claude_line(n, kind, ts, text=None, mid=None, usage=None, **extra):
+    d = {"uuid": "cccccccc-0000-4000-8000-%012d" % n, "type": kind, "timestamp": ts, "cwd": "/work/code/svc"}
+    if kind == "user":
+        d["message"] = {"role": "user", "content": text}
+    else:
+        d["message"] = {"id": mid or "m%d" % n, "model": "claude-opus-5-5", "role": "assistant",
+                        "content": [{"type": "text", "text": text or "ok"}],
+                        "usage": usage or {"input_tokens": 100, "output_tokens": 10}}
+    d.update(extra)
+    return d
+
+
+class Incremental(unittest.TestCase):
+    """A growing transcript is read from where the last scan stopped, with the same result as a full read."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_resume_equals_full_scan_for_every_cut(self):
+        for src, tool in ((CLAUDE_F, "claude"), (CODEX_F, "codex")):
+            with open(src, "rb") as fh:
+                data = fh.read()
+            full = scan_file(tool, src)["row"]
+            f = os.path.join(self.tmp, os.path.basename(src))
+            for cut in range(1, len(data), 97):
+                with open(f, "wb") as fh:
+                    fh.write(data[:cut])
+                ent = scan_file(tool, f)
+                with open(f, "wb") as fh:
+                    fh.write(data)
+                row = scan_file(tool, f, prev=ent)["row"]
+                self.assertEqual({k: v for k, v in row.items() if k != "file"},
+                                 {k: v for k, v in full.items() if k != "file"}, "%s cut at %d" % (tool, cut))
+
+    def test_rewritten_file_is_read_again(self):
+        f = os.path.join(self.tmp, "p", "s.jsonl")
+        write_lines(f, [claude_line(1, "user", "2026-01-02T10:00:00Z", "first ask"),
+                        claude_line(2, "assistant", "2026-01-02T10:00:05Z")])
+        ent = scan_file("claude", f)
+        write_lines(f, [claude_line(3, "user", "2026-01-02T11:00:00Z", "a different start"),
+                        claude_line(4, "assistant", "2026-01-02T11:00:05Z"),
+                        claude_line(5, "user", "2026-01-02T11:01:00Z", "and more")])
+        row = scan_file("claude", f, prev=ent)["row"]
+        self.assertEqual((row["prompts"], row["first"]), (2, "a different start"))
+
+    def test_partial_last_line_waits_for_the_rest(self):
+        f = os.path.join(self.tmp, "p", "s.jsonl")
+        line = json.dumps(claude_line(1, "user", "2026-01-02T10:00:00Z", "hello there"))
+        with open(f if os.makedirs(os.path.dirname(f)) is None else f, "w") as fh:
+            fh.write(line[:40])
+        ent = scan_file("claude", f)
+        self.assertEqual((ent["off"], ent["row"]["prompts"]), (0, 0))
+        with open(f, "a") as fh:
+            fh.write(line[40:])           # complete, but still no newline: valid JSON, so it is read
+        ent = scan_file("claude", f, prev=ent)
+        self.assertEqual(ent["row"]["prompts"], 1)
+        write_lines(f, [claude_line(2, "user", "2026-01-02T10:05:00Z", "second")], mode="a")
+        self.assertEqual(scan_file("claude", f, prev=ent)["row"]["prompts"], 2)
+
+    def test_scanner_reuses_cache_and_reads_appends(self):
+        claude = os.path.join(self.tmp, "claude")
+        f = os.path.join(claude, "projects", "-work-code-svc", "s1.jsonl")
+        write_lines(f, [claude_line(1, "user", "2026-01-02T10:00:00Z", "start")])
+        cfg = Config(data_dir=os.path.join(self.tmp, "data"),
+                     env={"CLOUD_DESK_CLAUDE": claude, "CLOUD_DESK_CODEX": os.path.join(self.tmp, "none"),
+                          "CLOUD_DESK_GEMINI": os.path.join(self.tmp, "none"), "CLOUD_DESK_ROOTS": "/work/code"})
+        sc = Scanner(cfg)
+        self.assertEqual(sc.scan()[0]["prompts"], 1)
+        sc._save()
+        write_lines(f, [claude_line(2, "user", "2026-01-02T10:05:00Z", "more")], mode="a")
+        os.utime(f, (time.time() + 5, time.time() + 5))
+        again = Scanner(cfg)                      # a restart: state comes from scan-cache.json
+        self.assertEqual(again.files[f]["off"], len(json.dumps(claude_line(1, "user", "2026-01-02T10:00:00Z", "start"))) + 1)
+        self.assertEqual(again.scan()[0]["prompts"], 2)
+        self.assertEqual(again.counts, {"claude": 1})
+
+
+class CopiedHistory(unittest.TestCase):
+    """Claude Code can copy a conversation into a new transcript (fork, resume, moved folder)."""
+
+    def test_copied_lines_count_once(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            claude = os.path.join(tmp, "claude")
+            base = [claude_line(1, "user", "2026-01-02T10:00:00Z", "build the parser"),
+                    claude_line(2, "assistant", "2026-01-02T10:00:30Z")]
+            write_lines(os.path.join(claude, "projects", "-work-code-svc", "orig.jsonl"), base)
+            write_lines(os.path.join(claude, "projects", "-work-code-svc", "fork.jsonl"),
+                        base + [claude_line(3, "user", "2026-01-03T09:00:00Z", "now add tests"),
+                                claude_line(4, "assistant", "2026-01-03T09:00:20Z")])
+            cfg = Config(data_dir=os.path.join(tmp, "data"),
+                         env={"CLOUD_DESK_CLAUDE": claude, "CLOUD_DESK_CODEX": os.path.join(tmp, "none"),
+                              "CLOUD_DESK_GEMINI": os.path.join(tmp, "none"), "CLOUD_DESK_ROOTS": "/work/code"})
+            rows = {r["id"]: r for r in LocalSource(cfg).sessions()}
+            self.assertEqual((rows["orig"]["prompts"], rows["fork"]["prompts"]), (1, 1))
+            self.assertEqual(rows["fork"]["first"], "now add tests")
+            self.assertEqual(sum(sum(v[0] for mt in r["dayModelTok"].values() for v in mt.values())
+                                 for r in rows.values()), 200)
+            self.assertNotIn(day_of(iso_to_ms("2026-01-02T10:00:00Z")), rows["fork"]["buckets"])
+        finally:
+            shutil.rmtree(tmp)
+
+
+class Subagents(unittest.TestCase):
+    def test_subagent_tokens_fold_into_parent(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            src = LocalSource(fixture_config(tmp))
+            rows = src.sessions()
+            self.assertEqual(len([r for r in rows if r["tool"] == "claude"]), 1)
+            row = next(r for r in rows if r["tool"] == "claude")
+            self.assertEqual(row["subagents"], 1)
+            self.assertEqual(total_tok(row)["claude-haiku-5-5"], [2000, 100, 0, 0, 0])
+            self.assertEqual(row["prompts"], 2)          # the subagent's task is not a prompt of yours
+            self.assertEqual(src.scanner.counts["claude"], 2)
+        finally:
+            shutil.rmtree(tmp)
+
+
+class Antigravity(unittest.TestCase):
+    def test_turns_without_a_model_use_the_last_named_one(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            f = os.path.join(tmp, "brain", "conv-1", ".system_generated", "logs", "transcript.jsonl")
+            write_lines(f, [
+                {"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": "2026-01-02T10:00:00Z",
+                 "content": "<USER_REQUEST>Add a CLI flag</USER_REQUEST><ctx>noise</ctx>"},
+                {"type": "PLANNER_RESPONSE", "created_at": "2026-01-02T10:00:05Z", "input_tokens": 100,
+                 "output_tokens": 10, "cache_read_tokens": 50},
+                {"type": "PLANNER_RESPONSE", "created_at": "2026-01-02T10:00:09Z", "model": "gemini-4-neon-high",
+                 "input_tokens": 100, "output_tokens": 10, "cache_read_tokens": 50},
+                {"type": "PLANNER_RESPONSE", "created_at": "2026-01-02T10:00:12Z", "input_tokens": 1, "output_tokens": 1}])
+            row = scan_agy(f, {"title": "CLI flag", "ws": ["/work/code/cli"], "status": "CASCADE_RUN_STATUS_RUNNING"})
+            self.assertEqual((row["id"], row["prompts"], row["first"], row["cwd"]), ("conv-1", 1, "Add a CLI flag", "/work/code/cli"))
+            self.assertTrue(row["working"])
+            self.assertEqual(total_tok(row), {"gemini": [100, 10, 0, 50, 0], "gemini-4-neon-high": [101, 11, 0, 50, 0]})
+            from clouddesk.desk import _name_agy_model
+            r = dict(row)
+            _name_agy_model(r, "gemini-4-neon-medium")
+            self.assertEqual(total_tok(r), {"gemini-4-neon-high": [201, 21, 0, 100, 0]})
+            r = dict(row, models={"gemini": 3}, dayModelTok={"2026-01-02": {"gemini": [5, 1, 0, 0, 0]}})
+            _name_agy_model(r, "gemini-4-neon-medium")
+            self.assertEqual(r["models"], {"gemini-4-neon-medium": 3})
+        finally:
+            shutil.rmtree(tmp)
+
+
+class LogDrift(unittest.TestCase):
+    """Odd or newer log lines must never crash a scan or produce nonsense numbers."""
+
+    def test_times(self):
+        self.assertEqual(iso_to_ms("2026-01-02T03:04:05Z"), 1767323045000)
+        self.assertEqual(iso_to_ms("2026-01-02T03:04:05.678Z"), 1767323045678)
+        self.assertEqual(iso_to_ms("2026-01-02T03:04:05.123456789Z"), 1767323045123)
+        self.assertEqual(iso_to_ms("2026-01-02T11:04:05+08:00"), 1767323045000)
+        self.assertEqual(iso_to_ms("2026-01-01T22:04:05-0500"), 1767323045000)
+        self.assertEqual(iso_to_ms("2026-01-02 03:04:05"), 1767323045000)
+        self.assertEqual(iso_to_ms(1767323045), 1767323045000)
+        self.assertEqual(iso_to_ms(1767323045000), 1767323045000)
+        for bad in (None, "", "yesterday", "2026-13-45T99:00:00Z", True, [], {}):
+            self.assertIsNone(iso_to_ms(bad), bad)
+
+    def test_odd_lines(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            f = os.path.join(tmp, "p", "s.jsonl")
+            write_lines(f, [
+                "[1, 2, 3]", "null", "\"a string\"", "{broken",
+                {"type": "user", "timestamp": "2026-01-02T10:00:00Z", "message": "not a dict"},
+                {"type": "user", "timestamp": 12, "message": {"content": [None, 3, {"type": "text", "text": "real ask"}]}},
+                {"type": "assistant", "timestamp": "2026-01-02T10:00:01Z",
+                 "message": {"model": "claude-opus-5-5", "usage": {"input_tokens": "12", "output_tokens": None,
+                                                                    "cache_creation": "x", "cache_read_input_tokens": -5}}},
+                {"type": "assistant", "timestamp": "2026-01-02T10:00:02Z", "message": {"model": 7, "usage": []}},
+                {"type": "assistant", "timestamp": "2026-01-02T10:00:03Z",
+                 "message": {"model": "claude-opus-5-5", "usage": {"input_tokens": 10, "output_tokens": 2, "speed": "fast"}}},
+                "x" * 250000])
+            row = scan_claude(f)
+            self.assertEqual(row["prompts"], 1)
+            self.assertEqual(total_tok(row), {"claude-opus-5-5@fast": [10, 2, 0, 0, 0]})
+            codex = os.path.join(tmp, "rollout-x.jsonl")
+            write_lines(codex, [{"type": "session_meta", "payload": "nope"},
+                                {"type": "event_msg", "payload": {"type": "token_count", "info": None}},
+                                {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": []}}}])
+            self.assertEqual(scan_codex(codex)["prompts"], 0)
+        finally:
+            shutil.rmtree(tmp)
 
 
 class ProjectGrouping(unittest.TestCase):
@@ -99,6 +306,12 @@ class ProjectGrouping(unittest.TestCase):
         self.assertEqual(cfg.project_of("/tmp/abc")[0], "scratch")
         self.assertEqual(cfg.project_of("/opt/elsewhere/tool"), ("tool", "/opt/elsewhere/tool"))
         self.assertEqual(cfg.project_of(None)[0], "unknown")
+        self.assertEqual(cfg.project_of("/tmpfoo/bar")[0], "bar")      # not a temp folder
+
+    def test_nested_roots_deepest_wins(self):
+        cfg = Config(data_dir=tempfile.mkdtemp(), env={"CLOUD_DESK_ROOTS": "/work:/work/code"})
+        self.assertEqual(cfg.project_of("/work/code/api/src"), ("api", "/work/code/api"))
+        self.assertEqual(cfg.project_of("/work/notes/x"), ("notes", "/work/notes"))
 
     def test_local_source_groups_fixture_sessions(self):
         tmp = tempfile.mkdtemp()
@@ -109,6 +322,9 @@ class ProjectGrouping(unittest.TestCase):
             self.assertEqual(names["api-gateway"]["tools"], {"claude": 1})
             self.assertEqual(names["ml-pipeline"]["tools"], {"codex": 1})
             self.assertTrue(os.path.exists(os.path.join(tmp, "scan-cache.json")))
+            setup = desk.overview()["setup"]
+            self.assertEqual({s["tool"]: s["files"] for s in setup["sources"]}, {"claude": 2, "codex": 1, "agy": 0})
+            self.assertEqual(setup["roots"], ["/work/code"])
             day = desk.day("2026-01-02") if time.strftime("%Y-%m-%d", time.localtime(1767351600)) == "2026-01-02" else None
             if day:
                 self.assertEqual(day["totals"]["sessions"], 2)
@@ -119,16 +335,43 @@ class ProjectGrouping(unittest.TestCase):
 class Cost(unittest.TestCase):
     def test_longest_prefix_wins(self):
         p = Pricer({"claude-opus": [1, 1, 1, 1], "claude-opus-5-5": [4, 20, 5, 0.2]})
-        self.assertEqual(p.price("claude-opus-5-5-20261201"), [4, 20, 5, 0.2])
-        self.assertEqual(p.price("claude-opus-4"), [1, 1, 1, 1])
+        # a fifth price (1-hour cache write) defaults to 2x input, or 0 where cache writes are not billed
+        self.assertEqual(p.price("claude-opus-5-5-20261201"), [4, 20, 5, 0.2, 8])
+        self.assertEqual(p.price("claude-opus-4"), [1, 1, 1, 1, 2])
         self.assertIsNone(p.price("mystery-model"))
-        self.assertEqual(p.price("anthropic/claude-opus-5.5"), [4, 20, 5, 0.2])
-        self.assertEqual(Pricer({"gemini-2.5-pro": [1, 2, 0, 0]}).price("gemini-2.5-pro"), [1, 2, 0, 0])
+        self.assertEqual(p.price("anthropic/claude-opus-5.5"), [4, 20, 5, 0.2, 8])
+        self.assertEqual(Pricer({"gemini-2.5-pro": [1, 2, 0, 0]}).price("gemini-2.5-pro"), [1, 2, 0, 0, 0])
+        self.assertEqual(Pricer({"x": [1, 2, 3, 4, 5]}).price("x-1"), [1, 2, 3, 4, 5])
+
+    def test_fast_mode_costs_double(self):
+        p = Pricer({"claude-opus-5-5": [4, 20, 5, 0.2]})
+        self.assertEqual(p.price("claude-opus-5-5@fast"), [8, 40, 10, 0.4, 16])
 
     def test_session_cost(self):
+        # 1500 in x $4 + 500 out x $20 + 1000 5-min writes x $5 + 45000 reads x $0.20 + 4000 1-hour writes x $8
         p = Pricer({"claude-opus-5-5": [4.0, 20.0, 5.0, 0.20]})
-        self.assertAlmostEqual(p.cost(total_tok(scan_claude(CLAUDE_F))), 0.05, places=6)
-        self.assertEqual(p.cost({"unknown": [10 ** 6] * 4}), 0)
+        self.assertAlmostEqual(p.cost(total_tok(scan_claude(CLAUDE_F))), 0.062, places=6)
+        self.assertEqual(p.cost({"unknown": [10 ** 6] * 5}), 0)
+
+    def test_bad_price_rows_are_ignored(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            f = os.path.join(tmp, "prices.json")
+            with open(f, "w") as fh:
+                json.dump({"models": {"ok": [1, 2, 3, 4], "short": [1, 2], "text": ["a", 1, 2, 3], "_note": [1, 1, 1, 1],
+                                      "neg": [-1, 1, 1, 1]}}, fh)
+            self.assertEqual(load_prices(f), {"ok": [1, 2, 3, 4]})
+            with open(f, "w") as fh:
+                fh.write("[1, 2")
+            self.assertEqual(load_prices(f), {})
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_model_ids_normalized(self):
+        self.assertEqual(norm_model("anthropic/claude-opus-5.5"), "claude-opus-5-5")
+        self.assertEqual(norm_model("claude-sonnet-5-5[1m]"), "claude-sonnet-5-5")
+        self.assertEqual(norm_model("gemini-2.5-pro"), "gemini-2.5-pro")
+        self.assertEqual(norm_model(None), "")
 
     def test_shipped_prices_parse(self):
         table = load_prices()
@@ -244,6 +487,17 @@ class Http(unittest.TestCase):
         self.assertEqual(c.getresponse().status, 415)
         c.close()
 
+    def test_bad_bodies(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.putrequest("POST", "/api/todos", skip_host=True)
+        for k, v in (("Host", "127.0.0.1"), ("Content-Type", "application/json"), ("Content-Length", "abc")):
+            c.putheader(k, v)
+        c.endheaders()
+        self.assertEqual(c.getresponse().status, 400)
+        c.close()
+        self.assertEqual(self.req("POST", "/api/todos", ["not", "an", "object"])[0], 400)
+        self.assertEqual(self.req("GET", "/api/usage?days=-3")[0], 200)
+
     def test_todo_api(self):
         st, t = self.req("POST", "/api/todos", {"text": "Ship it", "bucket": "later", "project": "docs-site"},
                          headers={"Origin": "http://127.0.0.1:%d" % self.port})
@@ -265,6 +519,8 @@ class Http(unittest.TestCase):
         self.assertEqual(self.req("GET", "/api/live")[1]["sessions"][0]["live"]["status"], "needs-you")
         u = self.req("GET", "/api/usage?days=7")[1]
         self.assertEqual(len(u["days"]), 7)
+        self.assertEqual(u["assumed"], {})
+        self.assertIsNone(ov["setup"])
         self.assertGreater(u["total"]["cost"], 0)
         self.assertEqual(len(self.req("GET", "/api/week")[1]["days"]), 7)
         self.assertEqual(self.req("GET", "/api/day?date=bad")[0], 400)
@@ -276,6 +532,21 @@ class Http(unittest.TestCase):
         note = ov["projects"][0]["note"]["path"]
         self.assertIn("Next steps", self.req("GET", "/api/note?path=" + note.replace("~", "%7E"))[1]["text"])
         self.assertEqual(self.req("GET", "/api/note?path=/etc/passwd")[0], 404)
+
+
+class DemoClock(unittest.TestCase):
+    def test_demo_can_run_at_a_pinned_time(self):
+        from clouddesk import util
+        t = time.mktime((2026, 3, 4, 15, 30, 0, 0, 0, -1))
+        try:
+            util.set_clock(t)
+            self.assertEqual(util.today(), "2026-03-04")
+            src = DemoSource()
+            self.assertEqual(src.now_ms // 1000, int(t))
+            self.assertTrue(all(r["end"] <= src.now_ms for r in src.rows))
+        finally:
+            util.set_clock(None)
+        self.assertLess(abs(util.now() - time.time()), 1)
 
 
 class NoteSandbox(unittest.TestCase):
