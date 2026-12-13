@@ -627,6 +627,23 @@ class NoteSandbox(unittest.TestCase):
         finally:
             shutil.rmtree(tmp)
 
+    def test_a_projects_root_does_not_borrow_its_projects_notes(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            code = os.path.join(tmp, "code")
+            for d, name in ((os.path.join(code, "md-files"), "2026-01-01-root.md"),
+                            (os.path.join(code, "api", "md-files"), "2026-01-02-api.md"),
+                            (os.path.join(code, "api", "pkg", "md-files"), "2026-01-03-pkg.md")):
+                os.makedirs(d)
+                with open(os.path.join(d, name), "w") as fh:
+                    fh.write("# %s\n" % name)
+            src = LocalSource(Config(data_dir=os.path.join(tmp, "data"), env={"CLOUD_DESK_ROOTS": code}))
+            self.assertEqual([n["name"] for n in src.notes(code)], ["2026-01-01-root.md"])
+            self.assertEqual([n["name"] for n in src.notes(os.path.join(code, "api"))],
+                             ["2026-01-03-pkg.md", "2026-01-02-api.md"])
+        finally:
+            shutil.rmtree(tmp)
+
 
 if __name__ == "__main__":
     unittest.main()

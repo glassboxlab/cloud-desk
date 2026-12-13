@@ -143,7 +143,10 @@ class LocalSource:
     def notes(self, root):
         if not root or root == self.cfg.home or not any(root.startswith(r) for r in self.cfg.roots):
             return []
-        return gitnotes.notes_for(root, self.cfg.notes_dir)
+        # sessions run in a projects root itself (say ~/code) must not borrow the notes of the projects in it
+        holds_projects = root.rstrip(os.sep) in {r.rstrip(os.sep) for r in self.cfg.roots} or \
+            os.path.basename(root.rstrip(os.sep)) in self.cfg.containers
+        return gitnotes.notes_for(root, self.cfg.notes_dir, nested=not holds_projects)
 
     def note_text(self, path):
         """Text of a note, only if it is a .md file inside a notes folder under a project root."""

@@ -91,12 +91,16 @@ def note_title(path):
     return os.path.basename(path)
 
 
-def notes_for(root, notes_dir="md-files", limit=8):
-    """The project's notes (newest first by file name, which starts with a date, then by mtime)."""
+def notes_for(root, notes_dir="md-files", limit=8, nested=True):
+    """The project's notes (newest first by file name, which starts with a date, then by mtime).
+
+    `nested` also reads notes one folder down (a project with sub-packages). It is off for a folder
+    whose children are projects of their own."""
     if not root or not os.path.isdir(root):
         return []
     files = set(glob.glob(os.path.join(root, notes_dir, "*.md")))
-    files |= set(glob.glob(os.path.join(root, "*", notes_dir, "*.md")))
+    if nested:
+        files |= set(glob.glob(os.path.join(root, "*", notes_dir, "*.md")))
     out = []
     for f in files:
         try:

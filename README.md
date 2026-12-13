@@ -155,7 +155,7 @@ python3 -m unittest discover -s tests
 
 The screenshots and the GIF in `assets/` come from demo mode with a pinned clock: `CLOUD_DESK_DEMO_NOW=2026-12-12T16:20 python3 server.py --demo --no-open`.
 
-Fixture transcripts cover prompt counting, per-message usage de-duplication, subagent and copied-history accounting, cache-write lifetimes, Codex cumulative token counters, Antigravity model fill-in, incremental parsing (resuming at every cut point of a transcript gives the same result as a full read), odd and malformed log lines, project grouping, cost, notes, the to-do API, the Host/Origin checks, the demo's running sessions and the port fallback at startup.
+Fixture transcripts cover prompt counting, per-message usage de-duplication, subagent and copied-history accounting, cache-write lifetimes, Codex cumulative token counters, Antigravity model fill-in, incremental parsing (resuming at every cut point of a transcript gives the same result as a full read), odd and malformed log lines, project grouping, cost, notes, the to-do API, the Host/Origin checks, the demo's running sessions and the port fallback at startup. (42 tests.)
 
 ## License
 
