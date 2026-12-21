@@ -94,7 +94,7 @@ npx @glassboxlab/cloud-desk
 计算规则：
 
 - **每次计费的回复只算一次。** 被拆成多行日志的 Claude Code 回复只算一次；Claude Code 复制到新会话文件里的历史（分叉、恢复会话、移动文件夹）只计入原来的那个会话。
-- **子 Agent。** Claude Code 把每个子 Agent 的工作写进单独的文件（`<会话>/subagents/*.jsonl`），其 Token 计入发起它的会话。
+- **子 Agent。** Claude Code 把每个子 Agent 的工作写进单独的文件（`<会话>/subagents/*.jsonl`），其 Token 计入发起它的会话。Codex 的子 Agent 线程（带 `parent_thread_id`）同样处理，不单独列为会话。
 - **按缓存时长计费。** 5 分钟缓存写入按价格表中的缓存写入价；1 小时缓存写入按输入价的 2 倍（Anthropic 的规则），价格表给出第五个数时以它为准。
 - **快速模式**（`speed: "fast"`）按 2 倍计价，显示为 `model (fast)`。
 - **Codex** 记录的是累计值，Cloud Desk 取其增量，缓存命中的输入计为缓存读取。

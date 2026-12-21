@@ -72,15 +72,19 @@ class LocalSource:
         cfg, firsts, out, ids = self.cfg, set(), [], set()
         rows = self.scanner.scan()
         subs = defaultdict(list)
+        codex_file = {r["id"]: r["file"] for r in rows if r["tool"] == "codex" and not r.get("parent")}
         for r in rows:
-            if r.get("sub"):
+            if r.get("parent"):           # a Codex subagent thread: its tokens go to the session that started it
+                if r["parent"] in codex_file:
+                    subs[codex_file[r["parent"]]].append(r)
+            elif r.get("sub"):
                 parent = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(r["file"]))), r["sub"] + ".jsonl")
                 subs[parent].append(r)
             elif r["tool"] == "claude" and r["first"]:
                 firsts.add(r["first"][:80])
         agy_model = None
         for r in rows:
-            if r.get("sub") or not r.get("start") or not r.get("prompts"):
+            if r.get("sub") or r.get("parent") or not r.get("start") or not r.get("prompts"):
                 continue
             if r.get("imported") or (r["tool"] == "codex" and r["first"][:80] in firsts):
                 continue   # Codex can import Claude Code sessions; count them once

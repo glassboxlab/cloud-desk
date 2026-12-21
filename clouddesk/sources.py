@@ -23,7 +23,7 @@ from collections import Counter, defaultdict
 
 from .util import (bucket_of, clean_prompt, day_of, first_sentences, iso_to_ms, is_human_turn, text_of)
 
-CACHE_VERSION = 4
+CACHE_VERSION = 5
 TOK_N = 5                  # input, output, cache write (5 min), cache read, cache write (1 h)
 BIG_LINE = 200000          # longer lines are images / file dumps: only their timestamp is read
 TS_RE = re.compile(rb'"(?:timestamp|created_at)"\s*:\s*"([^"]+)"')
@@ -45,7 +45,7 @@ def _new_row(sid, tool, path):
     return {"id": sid, "tool": tool, "file": path, "cwd": "", "start": None, "end": None, "prompts": 0, "turns": 0,
             "title": "", "first": "", "last": "", "models": Counter(), "branch": "", "activity": Counter(),
             "buckets": defaultdict(set), "dayModelTok": defaultdict(dict), "auto": False, "working": False,
-            "asks": [], "firstTs": None, "sub": ""}
+            "asks": [], "firstTs": None, "sub": "", "parent": ""}
 
 
 def _thaw(row):
@@ -241,9 +241,13 @@ def _parse_codex(row, ctx, reader, skip, ids):
         day = _stamp(row, ms)
         kind, ptype = d.get("type"), p.get("type")
         if kind == "session_meta":
+            if ctx.get("meta"):
+                continue    # a thread started by another one opens with a copy of its history, session_meta included
+            ctx["meta"] = True
             row["cwd"] = p.get("cwd") or row["cwd"]
             row["id"] = p.get("id") or row["id"]
             row["auto"] = p.get("source") == "exec"
+            row["parent"] = str(p.get("parent_thread_id") or "")     # a subagent thread: counted in its parent
             branch = (p.get("git") or {}).get("branch") if isinstance(p.get("git"), dict) else None
             row["branch"] = branch or row["branch"]
             model = norm_model(p.get("model")) or model

@@ -100,7 +100,7 @@ Costs are **estimates at public API list prices** from [`prices.json`](prices.js
 What is counted:
 
 - **Every billed reply once.** A Claude Code reply split over several log lines is counted once; history that Claude Code copies into a new transcript (a fork, a resumed session, a moved folder) is counted only in the transcript it came from.
-- **Subagents.** Claude Code writes each subagent's work to its own file (`<session>/subagents/*.jsonl`); its tokens are added to the session that started it.
+- **Subagents.** Claude Code writes each subagent's work to its own file (`<session>/subagents/*.jsonl`); its tokens are added to the session that started it. A Codex subagent thread (one with a `parent_thread_id`) is handled the same way and is not listed as a session of its own.
 - **Cache writes by lifetime.** 5-minute cache writes use the price list's cache-write rate; 1-hour writes cost 2x input, Anthropic's rule, unless a fifth price is given.
 - **Fast mode** turns (`speed: "fast"`) cost 2x and show as `model (fast)`.
 - **Codex** reports cumulative totals; Cloud Desk counts their growth, and cached input as cache reads.

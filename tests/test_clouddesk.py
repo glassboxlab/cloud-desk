@@ -224,6 +224,45 @@ class Subagents(unittest.TestCase):
             shutil.rmtree(tmp)
 
 
+class CodexSubagents(unittest.TestCase):
+    """A Codex thread started by another thread: own session_meta, then a copy of the parent's history."""
+
+    def test_thread_keeps_its_id_and_folds_into_parent(self):
+        def msg(ts, role, text):
+            return {"type": "response_item", "timestamp": ts,
+                    "payload": {"type": "message", "role": role, "content": [{"text": text}]}}
+
+        def tok(ts, total):
+            return {"type": "event_msg", "timestamp": ts, "payload": {"type": "token_count", "info": {
+                "total_token_usage": {"input_tokens": total, "cached_input_tokens": 0, "output_tokens": 0,
+                                      "reasoning_output_tokens": 0, "total_tokens": total}}}}
+
+        def meta(ts, sid, **extra):
+            return {"type": "session_meta", "timestamp": ts,
+                    "payload": dict({"id": sid, "cwd": "/work/code/svc", "source": "cli"}, **extra)}
+        tmp = tempfile.mkdtemp()
+        try:
+            day = os.path.join(tmp, "codex", "sessions", "2026", "01", "02")
+            parent = [meta("2026-01-02T10:00:00Z", "parent-1"), msg("2026-01-02T10:00:01Z", "user", "review the parser"),
+                      msg("2026-01-02T10:00:20Z", "assistant", "on it"), tok("2026-01-02T10:00:21Z", 1000)]
+            write_lines(os.path.join(day, "rollout-parent.jsonl"), parent)
+            child = os.path.join(day, "rollout-child.jsonl")
+            write_lines(child, [meta("2026-01-02T10:01:00Z", "child-1", parent_thread_id="parent-1",
+                                     source={"subagent": {}})] + parent[:3]
+                        + [msg("2026-01-02T10:01:05Z", "assistant", "checked"), tok("2026-01-02T10:01:06Z", 300)])
+            row = scan_codex(child)
+            self.assertEqual((row["id"], row["parent"]), ("child-1", "parent-1"))
+            cfg = Config(data_dir=os.path.join(tmp, "data"),
+                         env={"CLOUD_DESK_CLAUDE": os.path.join(tmp, "none"), "CLOUD_DESK_CODEX": os.path.join(tmp, "codex"),
+                              "CLOUD_DESK_GEMINI": os.path.join(tmp, "none"), "CLOUD_DESK_ROOTS": "/work/code"})
+            rows = LocalSource(cfg).sessions()
+            self.assertEqual([r["id"] for r in rows], ["parent-1"])
+            self.assertEqual((rows[0]["prompts"], rows[0]["subagents"]), (1, 1))
+            self.assertEqual(sum(v[0] for mt in rows[0]["dayModelTok"].values() for v in mt.values()), 1300)
+        finally:
+            shutil.rmtree(tmp)
+
+
 class Antigravity(unittest.TestCase):
     def test_turns_without_a_model_use_the_last_named_one(self):
         tmp = tempfile.mkdtemp()
