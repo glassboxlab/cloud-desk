@@ -416,6 +416,10 @@ class Cost(unittest.TestCase):
         table = load_prices()
         self.assertIn("claude-opus-5-5", table)
         self.assertTrue(all(len(v) == 4 for v in table.values()))
+        # without rows of their own, the 5.6 models would fall back to the dearer "claude-opus-5" / "claude-sonnet-5"
+        p = Pricer(table)
+        self.assertEqual(p.price("claude-opus-5-6"), [4, 20, 5, 0.2, 8])
+        self.assertEqual(p.price("claude-sonnet-5-6"), [2, 10, 2.5, 0.1, 4])
 
 
 class Notes(unittest.TestCase):
