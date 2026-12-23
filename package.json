@@ -1,6 +1,6 @@
 {
   "name": "@glassboxlab/cloud-desk",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "One local page for every coding agent you run: Claude Code, Codex and Antigravity sessions per project, what's running now, to-dos, a daily timeline and estimated cost. Read-only, 100% local.",
   "bin": {
     "cloud-desk": "bin/cloud-desk.js"

@@ -144,6 +144,12 @@ code { font-family: var(--mono); font-size: 12px; background: var(--panel2); pad
 .wrow .sub .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .wrow .progress { max-width: 90px; min-width: 50px; }
 .sidehead { display: flex; align-items: center; padding: 12px 14px 8px; font-weight: 650; font-size: 13.5px; gap: 8px; }
+.recap { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px 28px; padding: 16px 18px; font-size: 13.5px; }
+.recap h4 { margin: 0 0 6px; font-size: 12.5px; }
+.recap ul { margin: 0; padding-left: 17px; }
+.recap li { margin: 4px 0; overflow-wrap: anywhere; }
+.recap .more { font-size: 12.5px; margin-top: 4px; }
+.recap .late { color: var(--bad, #c4473f); }
 .quick { display: flex; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
 .quick input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel2); outline: none; }
 .quick input:focus { border-color: var(--accent); }
@@ -399,10 +405,10 @@ const statusChip = (st, label) => `<span class="status st-${esc(st)}" title="${e
 let toastTimer = null;
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 2600); }
 const oops = err => toast(err && err.message ? err.message : "Something went wrong");
-async function copyText(text) {
+async function copyText(text, msg) {
   try { await navigator.clipboard.writeText(text); }
   catch (e) { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
-  toast("Copied: " + text);
+  toast(msg || "Copied: " + text);
 }
 
 // ---------------------------------------------------------------- api
@@ -453,7 +459,7 @@ const working = () => S.live.filter(s => s.live.status === "working");
 async function pollLive() {
   const d = await api("/api/live");
   S.skew = d.now - Date.now();
-  const key = JSON.stringify(d.sessions.map(s => [s.id, s.live.status, s.now, s.prompts]));
+  const key = JSON.stringify(d.sessions.map(s => [s.id, s.live.status, s.live.bg, s.now, s.prompts]));
   const changed = key !== S.liveKey;
   S.live = d.sessions; S.liveKey = key;
   const w = waiting().length, lc = $("#livecount");
@@ -529,9 +535,53 @@ async function viewHome() {
   const [day, td] = await Promise.all([api("/api/day?date=" + today()), api("/api/todos")]);
   if (S.view !== "home") return;
   S.day0 = day; S.todos = td.todos;
-  if (!$("#attn")) $("#view").innerHTML = `<div class="hero" id="hero"></div><div class="home-top"><div id="attn"></div><aside id="side"></aside></div><div id="projects"></div>`;
+  if (!$("#attn")) $("#view").innerHTML = `<div class="hero" id="hero"></div><div class="home-top"><div id="attn"></div><aside id="side"></aside></div><div id="recap"></div><div id="projects"></div>`;
   drawHero(); drawAttn(); drawSide(); drawProjects();
+  await loadRecap();
 }
+
+// what got done today or yesterday, on one card that can be pasted into a standup or a work log
+async function loadRecap() {
+  const day = S.recapBack ? addDays(today(), -1) : today();
+  S.recap = S.recapBack ? await api("/api/day?date=" + day) : S.day0;
+  if (S.view === "home" && $("#recap")) drawRecap();
+}
+function recapData() {
+  const d = S.recap, t = today(), by = {};
+  for (const c of d.commits) (by[c.project] = by[c.project] || []).push(c.subject);
+  const tasks = {};                             // one line per task: the same task can take several sessions
+  for (const s of d.sessions) if (!s.auto) { const k = s.project + "\n" + s.title; if (tasks[k]) tasks[k].minutes += s.minutes; else tasks[k] = {...s}; }
+  const seen = new Set();                       // sessions are listed under "Worked on", so only your own to-dos here
+  const done = d.done.filter(x => { const k = x.text.trim().toLowerCase(); return x.source === "you" && !seen.has(k) && seen.add(k); });
+  return {d, done, t, shipped: Object.entries(by).sort((a, b) => b[1].length - a[1].length),
+    worked: Object.values(tasks).sort((a, b) => b.minutes - a.minutes),
+    open: S.todos.filter(x => !x.done && x.due && x.due <= t).sort((a, b) => a.due.localeCompare(b.due))};
+}
+const recapLead = x => `${mins(x.minutes)} of agent time, ${plural(x.sessions, "session")}, ${plural(x.prompts, "prompt")}, ${plural(x.commits, "commit")}`;
+function recapText() {
+  const {d, t, worked, shipped, done, open} = recapData(), out = [`# ${dayLabel(d.day, {weekday: "long", month: "long", day: "numeric"})}`, "", recapLead(d.totals)];
+  const sec = (h, xs) => { if (xs.length) out.push("", "## " + h, ...xs.map(x => "- " + x)); };
+  sec("Worked on", worked.map(s => `${s.title} (${s.project}, ${mins(s.minutes)})`));
+  sec("Shipped", shipped.map(([p, xs]) => `${p}: ${xs.join("; ")}`));
+  sec("Done", done.map(x => x.text));
+  sec("Due", open.map(x => x.text + (x.due < t ? " (overdue)" : "")));
+  return out.join("\n") + "\n";
+}
+function drawRecap() {
+  const {d, t, worked, shipped, done, open} = recapData();
+  const sec = (h, xs, n, row) => xs.length ? `<div><h4>${h} <span class="faint">${n}</span></h4><ul>${xs.slice(0, 5).map(row).join("")}</ul>${xs.length > 5 ? `<div class="faint more">+ ${xs.length - 5} more</div>` : ""}</div>` : "";
+  const body = sec("Worked on", worked, worked.length, s => `<li><span class="linkish" data-session="${esc(s.id)}">${esc(s.title)}</span> <span class="faint">${esc(s.project)} &middot; ${mins(s.minutes)}</span></li>`)
+    + sec("Shipped", shipped, plural(d.commits.length, "commit"), ([p, xs]) => `<li><b>${esc(p)}</b> ${esc(xs.slice(0, 3).join("; "))}${xs.length > 3 ? ` <span class="faint">+${xs.length - 3}</span>` : ""}</li>`)
+    + sec("Done", done, done.length, x => `<li>${esc(x.text)}</li>`)
+    + sec("Due", open, open.length, x => `<li>${esc(x.text)} <span class="${x.due < t ? "late" : "faint"}">${x.due < t ? "overdue" : "today"}</span></li>`);
+  $("#recap").innerHTML = `<div class="toolbar"><h2>Recap</h2><span class="faint" style="font-size:12.5px">${recapLead(d.totals)}</span><span class="spacer"></span>
+      <div class="seg" id="rday"><button data-back="" class="${S.recapBack ? "" : "on"}">Today</button><button data-back="1" class="${S.recapBack ? "on" : ""}">Yesterday</button></div>
+      <button class="btn small" id="rcopy" title="Copy as Markdown, for a standup or a work log">Copy</button></div>
+    <div class="panel recap">${body || `<div class="faint">Nothing recorded ${S.recapBack ? "yesterday" : "yet today"}.</div>`}</div>`;
+  $$("#rday button").forEach(b => b.onclick = () => { S.recapBack = !!b.dataset.back; loadRecap().catch(oops); });
+  $("#rcopy").onclick = () => copyText(recapText(), "Recap copied as Markdown");
+}
+const bgLabel = n => `waiting on ${plural(n, "background command")}, then continues by itself`;
 
 function drawHero() {
   const w = waiting().length, k = working().length, t = S.day0 ? S.day0.totals : null;
@@ -559,7 +609,7 @@ function attnCard(s) {
 function workRow(s) {
   const n = s.now || {}, p = n.plan;
   return `<div class="wrow" data-session="${esc(s.id)}" tabindex="0" role="button">${statusChip("working")}<span class="title">${esc(s.title)}</span><span class="row" style="gap:6px">${projChip(s.project)}${toolChip(s.tool)}</span>
-    <div class="sub">${n.tool ? `<span class="mono">${esc(n.tool.label)}</span>` : `<span>${esc((n.ask && n.ask.text) || "")}</span>`}<span class="spacer"></span>${p ? `<span class="num">${p.done}/${p.total}</span><div class="progress" title="Plan: ${esc(p.current || "")}"><i style="width:${100 * p.done / Math.max(1, p.total)}%"></i></div>` : ""}</div></div>`;
+    <div class="sub">${s.live.bg ? `<span>${bgLabel(s.live.bg)}</span>` : n.tool ? `<span class="mono">${esc(n.tool.label)}</span>` : `<span>${esc((n.ask && n.ask.text) || "")}</span>`}<span class="spacer"></span>${p ? `<span class="num">${p.done}/${p.total}</span><div class="progress" title="Plan: ${esc(p.current || "")}"><i style="width:${100 * p.done / Math.max(1, p.total)}%"></i></div>` : ""}</div></div>`;
 }
 function drawAttn() {
   const w = waiting(), k = working();
@@ -663,7 +713,7 @@ function liveCard(s) {
     <div class="row wrap">${statusChip(st)}${projChip(s.project)}${toolChip(s.tool)}<span class="spacer"></span><span class="time">${st === "working" ? "since " + hm(s.live.since || s.start) : "waiting " + ago(s.end)}</span></div>
     <div class="title">${esc(s.title)}</div>
     ${n.ask ? `<div class="quote"><span class="k">You asked</span>${esc(n.ask.text)}</div>` : ""}
-    ${st === "working" && n.tool ? `<div class="quote"><span class="k">Now</span><span class="mono">${esc(n.tool.label)}</span> <span class="time">${rel(n.tool.t)}</span></div>` : ""}
+    ${st === "working" && s.live.bg ? `<div class="quote"><span class="k">Now</span>${bgLabel(s.live.bg)}</div>` : st === "working" && n.tool ? `<div class="quote"><span class="k">Now</span><span class="mono">${esc(n.tool.label)}</span> <span class="time">${rel(n.tool.t)}</span></div>` : ""}
     ${st === "needs-you" ? `<div class="bubble"><span class="k">Wants to run</span><span class="mono">${esc(n.tool ? n.tool.label.replace(/\s*\(needs approval\)$/, "") : "a step that needs your approval")}</span></div>` : ""}
     ${plan}
     ${n.reply && st !== "working" && n.reply.lead ? `<div class="said">${esc(n.reply.lead)}</div>` : ""}

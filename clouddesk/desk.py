@@ -120,7 +120,8 @@ class LocalSource:
         """{session id: {status, since}} for sessions running now."""
         out = {}
         for sid, info in claude_live(self.cfg.claude_dir).items():
-            out[sid] = {"status": info["status"], "since": info.get("since"), "statusSince": info.get("statusSince")}
+            out[sid] = {"status": info["status"], "since": info.get("since"), "statusSince": info.get("statusSince"),
+                        "bg": info.get("bg", 0)}
         t = now() * 1000
         for r in rows:
             if r["tool"] != "claude" and r.get("working") and t - (r["end"] or 0) < LIVE_WINDOW_MS:
@@ -161,8 +162,12 @@ class LocalSource:
 
     def commits(self, t0, t1):
         cfg = self.cfg
-        out = []
+        out, seen = [], set()
         for c in gitnotes.commits_between(gitnotes.find_repos(cfg.roots, cfg.containers), t0, t1):
+            key = (c["t"], c["hash"], c["subject"])
+            if key in seen:               # a second clone or a worktree of the same repository
+                continue
+            seen.add(key)
             c = dict(c)
             c["project"] = cfg.project_of(c.pop("repo"))[0]
             out.append(c)

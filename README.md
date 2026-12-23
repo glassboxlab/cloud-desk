@@ -53,7 +53,7 @@ Every running session has one of three states, and the page is sorted by them:
 | :--- | :--- |
 | **Needs you** | Stopped on a permission prompt. It cannot continue until you approve or deny; the card shows the command it wants to run. |
 | **Your turn** | Finished its turn and is waiting for your reply; the card shows what it said and the question it asked. |
-| **Working** | Running a task right now; the row shows the current step and plan progress. |
+| **Working** | Running a task right now; the row shows the current step and plan progress. A session that ended its turn but left commands running in the background stays here too, until they finish. |
 
 The browser tab shows the number waiting, as in `(2) Cloud Desk`. Click the bell and you also get a desktop notification the moment an agent starts waiting. Click any session for its step list and a **Copy resume command** button (`claude --resume <id>` or `codex resume <id>` in the right folder).
 
@@ -61,7 +61,7 @@ The browser tab shows the number waiting, as in `(2) Cloud Desk`. Click the bell
 
 | Page | What it shows |
 | :--- | :--- |
-| **Home** | A one-line answer to "does anything need me?", the sessions waiting for you with what each asks, the sessions at work with their current step, today's agent time, commits and spend, today's to-dos, and one card per project: latest session, the **next steps** from its newest handoff note (or its latest commits), a 14-day activity sparkline, sessions, spend, branch and uncommitted files. Filter by name, sort by recent, spend or name. Click a card for the project's notes, commits and every session. |
+| **Home** | A one-line answer to "does anything need me?", the sessions waiting for you with what each asks, the sessions at work with their current step, today's agent time, commits and spend, today's to-dos, a **recap** of today or yesterday (worked on, shipped, done, due) that copies as Markdown for a standup, and one card per project: latest session, the **next steps** from its newest handoff note (or its latest commits), a 14-day activity sparkline, sessions, spend, branch and uncommitted files. Filter by name, sort by recent, spend or name. Click a card for the project's notes, commits and every session. |
 | **Live** | Every running session as a card: what you asked, the current step, plan progress, what it said and what it asks. Checked every 5 s, on every page. |
 | **To-dos** | A plain list with Today / This week / Later, project labels and due dates. Add, edit in place, move, check off. Agent sessions that finished in the last day are added to **Done** by themselves, once each. |
 | **Timeline** | A weekly summary (agent time per day, where the time went, what got finished) and a day view: an hour strip by project and one feed of sessions, commits, notes and done to-dos. |

@@ -3,6 +3,7 @@ import http.client
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -16,8 +17,8 @@ from clouddesk.config import Config, Pricer, load_prices          # noqa: E402
 from clouddesk.desk import Desk, LocalSource                       # noqa: E402
 from clouddesk.demo import DemoSource                              # noqa: E402
 from clouddesk.gitnotes import next_steps                          # noqa: E402
-from clouddesk.sources import (Scanner, norm_model, scan_agy, scan_claude, scan_codex,  # noqa: E402
-                               scan_file)
+from clouddesk.sources import (Scanner, claude_live, count_jobs, norm_model, scan_agy, scan_claude,  # noqa: E402
+                               scan_codex, scan_file)
 from clouddesk.util import iso_to_ms                               # noqa: E402
 from clouddesk.store import TodoError, TodoStore                   # noqa: E402
 from clouddesk.util import day_of                                  # noqa: E402
@@ -367,6 +368,55 @@ class ProjectGrouping(unittest.TestCase):
             day = desk.day("2026-01-02") if time.strftime("%Y-%m-%d", time.localtime(1767351600)) == "2026-01-02" else None
             if day:
                 self.assertEqual(day["totals"]["sessions"], 2)
+        finally:
+            shutil.rmtree(tmp)
+
+
+class BackgroundCommands(unittest.TestCase):
+    PS = ("  501 /bin/zsh -c source /Users/x/.claude/shell-snapshots/snapshot-zsh-1.sh && eval 'npm run build'\n"
+          "  501 /bin/bash -c source /Users/x/.claude/shell-snapshots/snapshot-bash-2.sh && eval 'sleep 60'\n"
+          "  501 node mcp-server.js\n  777 /bin/zsh -l\nnot a process line\n\n")
+
+    def test_count_jobs(self):
+        self.assertEqual(count_jobs(self.PS), {501: 2})
+        self.assertEqual(count_jobs(""), {})
+
+    def test_idle_session_with_running_commands_is_still_working(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(tmp, "sessions"))
+            pid = os.getpid()                       # a pid that is certainly alive
+
+            def status(raw, jobs):
+                with open(os.path.join(tmp, "sessions", "1.json"), "w") as fh:
+                    json.dump({"sessionId": "s", "pid": pid, "status": raw}, fh)
+                info = claude_live(tmp, jobs)["s"]
+                return info["status"], info["bg"]
+            self.assertEqual(status("idle", {pid: 2}), ("working", 2))
+            self.assertEqual(status("idle", {}), ("your-turn", 0))
+            self.assertEqual(status("shell", {pid: 1}), ("working", 1))
+            self.assertEqual(status("busy", {pid: 1}), ("working", 0))          # an ordinary foreground command
+            self.assertEqual(status("waiting", {pid: 1}), ("needs-you", 0))     # a question beats a background job
+        finally:
+            shutil.rmtree(tmp)
+
+
+class Commits(unittest.TestCase):
+    def test_a_commit_in_two_clones_counts_once(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            code = os.path.join(tmp, "code")
+            one, two = os.path.join(code, "one"), os.path.join(code, "two")
+            os.makedirs(one)
+            env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+            ident = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+            for cmd in (["git", "-C", one, "init", "-q"],
+                        ["git", "-C", one] + ident + ["commit", "-q", "--allow-empty", "-m", "first"],
+                        ["git", "clone", "-q", one, two]):
+                subprocess.run(cmd, check=True, env=env, capture_output=True)
+            src = LocalSource(Config(data_dir=os.path.join(tmp, "data"), env={"CLOUD_DESK_ROOTS": code}))
+            t = int(time.time())
+            self.assertEqual([c["subject"] for c in src.commits(t - 3600, t + 3600)], ["first"])
         finally:
             shutil.rmtree(tmp)
 

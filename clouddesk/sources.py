@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 import threading
 import time
@@ -551,9 +552,39 @@ def _pid_alive(pid):
         return False
 
 
-def claude_live(claude_dir):
+_JOBS = {"t": 0.0, "v": {}}
+
+
+def count_jobs(ps_out):
+    """{parent pid: running shell commands}, from `ps -axo ppid=,command=` output. Claude Code starts every
+    Bash command through a file in its shell-snapshots folder, which tells them apart from other children."""
+    out = Counter()
+    for ln in ps_out.splitlines():
+        ppid, _, cmd = ln.strip().partition(" ")
+        if ppid.isdigit() and "/shell-snapshots/" in cmd:
+            out[int(ppid)] += 1
+    return dict(out)
+
+
+def background_jobs():
+    """count_jobs() of this machine, one `ps` call kept for 3 s. Empty where there is no `ps` (Windows)."""
+    if time.time() - _JOBS["t"] > 3:
+        try:
+            res = subprocess.run(["ps", "-axo", "ppid=,command="], capture_output=True, text=True, errors="replace",
+                                 timeout=5)
+            _JOBS["v"] = count_jobs(res.stdout)
+        except (OSError, subprocess.SubprocessError):
+            _JOBS["v"] = {}
+        _JOBS["t"] = time.time()
+    return _JOBS["v"]
+
+
+def claude_live(claude_dir, jobs=None):
     """Running Claude Code sessions: sessionId -> {pid, status, cwd, since}. Claude Code keeps one small
-    file per running process in ~/.claude/sessions/<pid>.json; a dead pid means the session is closed."""
+    file per running process in ~/.claude/sessions/<pid>.json; a dead pid means the session is closed.
+
+    A session that ended its turn but left commands running continues by itself when they finish, so it
+    counts as working, with `bg` = how many are still running."""
     out = {}
     for f in glob.glob(os.path.join(claude_dir, "sessions", "*.json")):
         try:
@@ -565,8 +596,12 @@ def claude_live(claude_dir):
             continue
         raw = d.get("status") or "unknown"
         status = {"busy": "working", "shell": "working", "waiting": "needs-you", "idle": "your-turn"}.get(raw, raw)
+        bg = 0
+        if raw in ("idle", "shell"):
+            bg = (background_jobs() if jobs is None else jobs).get(d.get("pid"), 0)
+            status = "working" if bg else status
         out[d["sessionId"]] = {"pid": d.get("pid"), "status": status, "cwd": d.get("cwd") or "",
-                               "since": d.get("startedAt"), "statusSince": d.get("statusUpdatedAt")}
+                               "since": d.get("startedAt"), "statusSince": d.get("statusUpdatedAt"), "bg": bg}
     return out
 
 
