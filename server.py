@@ -29,6 +29,19 @@ from clouddesk.util import set_clock, today
 INDEX = os.path.join(HERE, "index.html")
 ALLOWED_HOST = re.compile(r"^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$")
 DAY_RE = re.compile(r"^\d{4}-\d\d-\d\d$")
+
+
+def real_day(s):
+    """True for a date that exists and that the local clock can handle: not 2026-02-30, not year 0001."""
+    if not DAY_RE.match(s) or not 1971 <= int(s[:4]) <= 9000:
+        return False
+    try:
+        time.strptime(s, "%Y-%m-%d")
+        return True
+    except ValueError:
+        return False
+
+
 MAX_BODY = 64 * 1024
 
 
@@ -128,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, desk.usage(int(days) if days.isdigit() else 30))
             if path == "/api/day":
                 day = q.get("date") or today()
-                return self._send(200, desk.day(day)) if DAY_RE.match(day) else self._err(400, "date must be YYYY-MM-DD")
+                return self._send(200, desk.day(day)) if real_day(day) else self._err(400, "date must be YYYY-MM-DD")
             if path == "/api/week":
                 end = q.get("end") or today()
                 return self._send(200, desk.week(end)) if DAY_RE.match(end) else self._err(400, "end must be YYYY-MM-DD")
@@ -177,11 +190,14 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, {"ok": True}) if self.desk.store.delete(m.group(1)) else self._err(404, "no such to-do")
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128            # the default of 5 refuses connections when several tabs load at once
+
+
 def make_server(desk, port=0, host="127.0.0.1"):
     handler = type("BoundHandler", (Handler,), {"desk": desk})
-    srv = ThreadingHTTPServer((host, port), handler)
-    srv.daemon_threads = True
-    return srv
+    return Server((host, port), handler)
 
 
 def build_desk(demo=False, cfg=None):

@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -568,6 +569,16 @@ class Http(unittest.TestCase):
         self.assertFalse(host_ok(""))
         self.assertEqual(self.req("GET", "/api/overview", headers={"Host": "attacker.example"})[0], 403)
         self.assertEqual(self.req("GET", "/", headers={"Host": "localhost:%d" % self.port})[0], 200)
+
+    def test_bad_dates_are_refused(self):
+        for d in ("bad", "9999-99-99", "2026-02-30", "0001-01-01", "2026-1-1"):
+            self.assertEqual(self.req("GET", "/api/day?date=" + d)[0], 400, d)
+        self.assertEqual(self.req("GET", "/api/day?date=2026-02-28")[0], 200)
+
+    def test_many_tabs_at_once(self):
+        with ThreadPoolExecutor(40) as ex:
+            got = list(ex.map(lambda _: self.req("GET", "/api/live")[0], range(400)))
+        self.assertEqual(set(got), {200})
 
     def test_origin_and_content_type_on_writes(self):
         self.assertTrue(origin_ok(None))
